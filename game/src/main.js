@@ -14,6 +14,7 @@ import { bindInput } from './input.js';
 import { parseQuery, stageShot } from './shots.js';
 import {
   playSelect, playPlant, playTool, playClash, playHurt, playVictory, playDefeat, playDraft,
+  playFrost,
 } from './audio.js';
 
 const root = document.getElementById('app');
@@ -170,6 +171,7 @@ async function endTurn() {
     ? `❄️ Round ${state.round} — FIRST FROST! Beds −1 unless Rooted or Fungus. Your move!`
     : `Round ${state.round} — ${season.icon} ${season.name}: ${season.short}. Your move! Sap ${state.player.maxSap}.`,
   season.id === 'frost' ? 'frost' : 'turn');
+  if (season.id === 'frost') playFrost(state.muted);
   draw();
 }
 
