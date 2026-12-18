@@ -1,14 +1,15 @@
 // render.js — draws every screen from state on each change.
-// Cream cards on a deep-green glasshouse table, chunky numerals and
-// suit colour+shape on every card, so the game reads at thumbnail size.
-// The cover screenshot is a mid-match table: both hands, all three
-// beds, both life totals and the rival's telegraphed intent.
+// Cream cards on a deep-green glasshouse table at dusk, chunky
+// numerals and suit colour+shape on every card, so the game reads
+// at thumbnail size. The cover screenshot is a mid-match table:
+// both hands face-up, the firefly-lit bed glowing warm, all three
+// beds with printed math, both life totals, and the rival's intent.
 
 import { SUITS, cardText, rarityLabel, makeCard } from './cards.js';
 import { BEDS, bedPower, comboOf, DRAFT_HEAL } from './state.js';
 import { ladderStatus, rivalAt } from './rivals.js';
 import { rivalIntentText } from './ai.js';
-import { SEASONS, seasonForRound, nextSeason, compostYield, roundsUntilFrost } from './seasons.js';
+import { litBedForRound, litBedTomorrow, isLit } from './fireflies.js';
 
 function sapPips(keeper) {
   let pips = '';
@@ -34,6 +35,8 @@ export function cardHTML(card, options = {}) {
   if (options.unaffordable) classes.push('unaffordable');
   if (options.justPlayed) classes.push('just-played');
   if (options.clickable) classes.push('clickable');
+  if (options.lit) classes.push('lit-card');
+  if (card.keyword === 'glow') classes.push('glow-card');
   const action = options.action
     ? ` data-action="${options.action}" data-uid="${card.uid}"` : '';
   const breakdown = options.powerInfo && options.powerInfo.parts.length > 1
@@ -65,22 +68,31 @@ function keeperCard(state, side) {
     <div class="keeper-sap">${sapPips(keeper)}</div></div>`;
 }
 
+// Drifting firefly dots over the lit bed column — pure decoration
+// with fixed positions, so screenshots stay deterministic.
+function fireflyDots() {
+  const spots = [[12, 8], [78, 4], [46, 16], [24, 88], [84, 82], [58, 94], [6, 48], [92, 44]];
+  return `<div class="fireflies">${spots.map(([x, y], i) =>
+    `<span style="left:${x}%;top:${y}%;animation-delay:${(i % 4) * 0.35}s"></span>`).join('')}</div>`;
+}
+
 function bedSlot(state, side, bedIndex) {
   const keeper = side === 'player' ? state.player : state.rival;
   const card = keeper.beds[bedIndex];
+  const lit = isLit(state.round, state.matchIndex, bedIndex);
   const fx = state.clashFx.find((f) => f.bed === bedIndex && f.side === side);
   const fxHTML = fx ? `<div class="damage-pop">${fx.text}</div>` : '';
   if (!card) {
     const hint = side === 'player' && state.phase === 'player' && state.selectedUid
       ? 'Plant here' : 'empty bed';
-    return `<div class="bed-slot empty ${side}" data-action="${side === 'player' ? 'bed' : 'rival-bed'}"
+    return `<div class="bed-slot empty ${side}${lit ? ' lit-slot' : ''}" data-action="${side === 'player' ? 'bed' : 'rival-bed'}"
       data-bed="${bedIndex}"><span>${hint}</span>${fxHTML}</div>`;
   }
   const justPlayed = state.lastPlayed && state.lastPlayed.side === side
     && state.lastPlayed.bed === bedIndex;
-  return `<div class="bed-slot filled ${side}" data-action="${side === 'player' ? 'bed' : 'rival-bed'}"
+  return `<div class="bed-slot filled ${side}${lit ? ' lit-slot' : ''}" data-action="${side === 'player' ? 'bed' : 'rival-bed'}"
     data-bed="${bedIndex}">${cardHTML(card, {
-      size: 'bed', powerInfo: bedPower(state, side, bedIndex), justPlayed,
+      size: 'bed', powerInfo: bedPower(state, side, bedIndex), justPlayed, lit,
     })}${fxHTML}</div>`;
 }
 
@@ -89,18 +101,18 @@ function ladderPips(state) {
     `<span class="ladder-pip ${r.status}" title="${r.name}">${r.glyph}</span>`).join('');
 }
 
-// The Season Wheel panel: four chips, the current season lit, the
-// next one named — the forecast a player plans planting around.
-function seasonBox(state) {
-  const now = seasonForRound(state.round);
-  const next = nextSeason(state.round);
-  const chips = SEASONS.map((s) =>
-    `<span class="season-chip${s.id === now.id ? ' now' : ''}${s.id === 'frost' ? ' frost-chip' : ''}">${s.icon} ${s.chip}</span>`).join('<span class="season-arrow">→</span>');
-  return `<div class="rail-box season-box${now.id === 'frost' ? ' is-frost' : ''}">
-    <h3>🎡 Season wheel · Round ${state.round}</h3>
-    <div class="season-chips">${chips}</div>
-    <p class="season-now"><b>${now.icon} ${now.name}:</b> ${now.text}.</p>
-    <p class="season-next">Next: ${next.icon} ${next.name} — ${next.short}.${roundsUntilFrost(state.round) > 0 ? ` ❄️ Frost in ${roundsUntilFrost(state.round)} round${roundsUntilFrost(state.round) > 1 ? 's' : ''} — root something.` : ''}</p></div>`;
+// The firefly forecast panel: tonight's lit bed big, tomorrow's
+// named, and the one rule that matters — Glow banks the light.
+function fireflyBox(state) {
+  const tonight = BEDS[litBedForRound(state.round, state.matchIndex)];
+  const tomorrow = BEDS[litBedTomorrow(state.round, state.matchIndex)];
+  const chips = BEDS.map((bed, i) =>
+    `<span class="bed-chip${i === litBedForRound(state.round, state.matchIndex) ? ' lit-chip' : ''}${i === litBedTomorrow(state.round, state.matchIndex) ? ' next-chip' : ''}">${bed.icon} ${bed.name.replace(' Bed', '')}${i === litBedForRound(state.round, state.matchIndex) ? ' ✦' : ''}</span>`).join('');
+  return `<div class="rail-box firefly-box">
+    <h3>✦ Fireflies · Round ${state.round}</h3>
+    <div class="bed-chips">${chips}</div>
+    <p class="firefly-now"><b>Tonight: ${tonight.name} +1</b> to every card there.</p>
+    <p class="firefly-next">Tomorrow: ${tomorrow.name}. Glow cards in the light gain <b>+1 forever</b>.</p></div>`;
 }
 
 function comboBox(state) {
@@ -117,7 +129,7 @@ function comboBox(state) {
 function matchHTML(state) {
   const rivalHand = state.rival.hand.map((card) =>
     cardHTML(card, { size: 'mini', unaffordable: card.cost > state.rival.sap })).join('');
-  const playerHand = state.player.hand.map((card, i) => cardHTML(card, {
+  const playerHand = state.player.hand.map((card) => cardHTML(card, {
     size: 'hand',
     action: 'hand-card',
     clickable: state.phase === 'player',
@@ -129,20 +141,17 @@ function matchHTML(state) {
     const theirs = bedPower(state, 'rival', i);
     const versus = mine || theirs
       ? `<b class="vs">${theirs ? theirs.total : '–'} vs ${mine ? mine.total : '–'}</b>` : '';
-    const season = seasonForRound(state.round);
-    const seasonTag = season.id === 'frost'
-      ? ' <b class="frost-tag">❄ −1</b>'
-      : season.bed === i ? ` <b class="season-tag">${season.icon} +1</b>` : '';
-    return `<div class="bed-col">${bedSlot(state, 'rival', i)}
-      <div class="bed-strip">${bed.icon} ${bed.name} · ${bed.text}${seasonTag} ${versus}</div>
+    const lit = isLit(state.round, state.matchIndex, i);
+    const litTag = lit ? ' <b class="lit-tag">✦ LIT +1</b>' : '';
+    return `<div class="bed-col${lit ? ' lit-col' : ''}">${lit ? fireflyDots() : ''}${bedSlot(state, 'rival', i)}
+      <div class="bed-strip${lit ? ' lit-strip' : ''}">${bed.icon} ${bed.name} · ${bed.text}${litTag} ${versus}</div>
       ${bedSlot(state, 'player', i)}</div>`;
   }).join('');
-  const log = state.log.slice(0, 2).map((line) => `<li>${line}</li>`).join('');
   const turnLabel = state.phase === 'player' ? 'Your move'
     : state.phase === 'rival' ? `${state.rival.name} is planting…` : 'Clash!';
-  return `<div class="screen match${seasonForRound(state.round).id === 'frost' ? ' frost-match' : ''}">
+  return `<div class="screen match">
     <header class="topbar">
-      <div class="logo">🌿 The Terrarium League: First Frost ❄️</div>
+      <div class="logo">🌿 The Terrarium League: Firefly Season ✦</div>
       <div class="ladder">${ladderPips(state)}</div>
       <div class="topbar-right">Match ${state.matchIndex + 1} of 5 · Round ${state.round}
         <button class="small-btn" data-action="mute">${state.muted ? '🔇' : '🔊'}</button></div>
@@ -164,13 +173,12 @@ function matchHTML(state) {
         <div class="rail-box intent-box"><h3>👁 Rival intent</h3>
           <p>${rivalIntentText(state)}</p>
           <p class="house-rule">${state.rivalDef.ruleText}</p></div>
-        ${seasonBox(state)}
+        ${fireflyBox(state)}
         ${comboBox(state)}
-        <div class="rail-box log-box"><h3>Glasshouse log</h3><ul>${log}</ul></div>
         <div class="rail-actions">
           <button class="compost-btn${state.compostArmed ? ' armed' : ''}" data-action="compost"
             ${state.phase !== 'player' || state.compostUsed ? 'disabled' : ''}>
-            ♻️ Compost${state.compostUsed ? ' (used)' : `: discard → +${compostYield(state.round)} Sap`}</button>
+            ♻️ Compost${state.compostUsed ? ' (used)' : ': discard → +1 Sap'}</button>
           <button class="end-turn-btn" data-action="end-turn"
             ${state.phase !== 'player' ? 'disabled' : ''}>${turnLabel} ⏎</button>
           <p class="keys-hint">Keys: 1–6 pick · Q/W/E plant Sun/Mist/Stone · Enter end · C compost · M mute</p>
@@ -180,7 +188,7 @@ function matchHTML(state) {
 }
 
 function leafConfetti() {
-  const leaves = ['🍃', '🌿', '🍀', '🌱', '🍃', '🌿', '🍀', '🌱', '🍃', '🌿', '🍀', '🌱'];
+  const leaves = ['✦', '🍃', '🌿', '✦', '🍀', '🌱', '✦', '🍃', '🌿', '✦', '🍀', '🌱'];
   return `<div class="confetti">${leaves.map((leaf, i) =>
     `<span style="left:${4 + i * 8}%;animation-delay:${(i % 5) * 0.22}s">${leaf}</span>`).join('')}</div>`;
 }
@@ -189,24 +197,27 @@ function titleHTML(state) {
   const ladder = ladderStatus(0, 'title').map((r, i) =>
     `<div class="ladder-row"><span class="ladder-glyph">${r.glyph}</span>
       <div><b>${i + 1}. ${r.name}</b><span>${r.title} · ♥ ${r.life}</span></div></div>`).join('');
-  const samples = ['snowdrop', 'beetlequeen', 'hibernatingsnail', 'frostcap']
+  const samples = ['lanternsnail', 'beetlequeen', 'moonmoth', 'glowcap']
     .map((id) => cardHTML(makeCard(id), { size: 'hand' })).join('');
   return `<div class="screen title-screen">
     <div class="title-left">
       <div class="title-kicker">A DRAFTING CARD GAME IN A GLASSHOUSE</div>
       <h1>The Terrarium<br>League</h1>
-      <div class="title-subtitle">❄️ FIRST FROST ❄️</div>
+      <div class="title-subtitle">✦ FIREFLY SEASON ✦</div>
       <p class="hook">Draft a living deck, outgrow <b>five rival keepers</b> —
-        and plant for the <b>Season Wheel</b>: every fourth round the
-        First Frost shaves −1 off every bed that isn't Rooted or Fungus.</p>
+        and plant where the <b>fireflies</b> drift: the lit bed gets +1,
+        and Glow cards there keep +1 forever.</p>
+      <div class="depth-strip">
+        <span><b>5</b> keepers</span><span><b>28</b> cards</span>
+        <span><b>7</b> keywords</span><span><b>1-of-3</b> draft</span>
+        <span><b>3</b> beds</span></div>
       <div class="how-to">
         <div><b>1 · Plant</b><span>Spend Sap to plant creatures in the Sun, Mist and
           Stone beds. Each bed favours a suit: Fern ▲, Beetle ●, Snail ■, Fungus ◆.</span></div>
-        <div><b>2 · Combine &amp; time the wheel</b><span>Canopy (3 different suits) all +1;
-          Colony (3 of one suit) all +2. The Season Wheel turns each round —
-          🌧️ Spring Mist +1 &amp; Bloom heals 4 · ☀️ Summer Sun +1 ·
-          🍂 Autumn Stone +1 &amp; Compost +2 · ❄️ First Frost: beds −1
-          unless Rooted/Fungus. Forecast always shown.</span></div>
+        <div><b>2 · Chase the light</b><span>Every round fireflies light one forecast
+          bed: <b>every card there +1</b>. Glow cards (Firefly Jar, Glowcap, Moon
+          Moth, Lantern Snail) in the light gain <b>+1 forever</b> — plant ahead
+          of tomorrow's drift. Canopy (3 suits) all +1; Colony (3 alike) all +2.</span></div>
         <div><b>3 · Read &amp; draft</b><span>The rival’s hand is face-up and its next
           move is telegraphed. Win, then draft 1 of 3 cards — or heal ${DRAFT_HEAL} instead.
           Your life and deck carry through all five matches.</span></div>
@@ -248,8 +259,8 @@ function draftHTML(state) {
 function endHTML(state, won) {
   const title = won ? '👑 Keeper of the Glass Dome!' : '🍂 The glass has fogged…';
   const sub = won
-    ? 'All five keepers outgrown. Your living deck blooms under the dome.'
-    : `${state.rivalDef.name} outgrew you in match ${state.matchIndex + 1}. The League keeps your seeds for next time.`;
+    ? 'All five keepers outgrown. Your living deck glows under the dome.'
+    : `${state.rivalDef.name} outgrew you in match ${state.matchIndex + 1}. The fireflies keep your seeds for next time.`;
   return `<div class="screen end-screen ${won ? 'won' : 'lost'}">${won ? leafConfetti() : ''}
     <h1 class="${won ? 'victory' : 'defeat'}">${title}</h1>
     <p class="hook">${sub}</p>

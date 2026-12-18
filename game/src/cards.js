@@ -2,9 +2,9 @@
 // A suit is told twice, by colour and by shape, so a card reads at
 // thumbnail size and for colour-blind keepers alike:
 //   Fern ▲ green · Beetle ● indigo · Snail ■ amber · Fungus ◆ violet
-// att3's winter-hardy rares (Snowdrop, Holly Beetle, Frost Cap,
-// Hibernating Snail) live in the draft: Rooted and Fungus cards are
-// frost-proof, which is how a run answers the Season Wheel.
+// att4's Glow rares (Firefly Jar, Glowcap, Moon Moth, Lantern
+// Snail) live in the draft: plant one where the fireflies drift
+// and it keeps +1 forever, which is how a run rides the light.
 
 export const SUITS = {
   fern: {
@@ -31,9 +31,10 @@ export const KEYWORDS = {
   swarm: { name: 'Swarm', text: 'Swarm: +1 per ally of this suit.' },
   guard: { name: 'Guard', text: 'Guard: hero takes 2 less if this loses.' },
   venom: { name: 'Venom', text: 'Venom: wins ties, drags killer down.' },
-  bloom: { name: 'Bloom', text: 'Bloom: heal 2 (4 in spring rain).' },
+  bloom: { name: 'Bloom', text: 'Bloom: heal your hero 2.' },
   spore: { name: 'Spore', text: 'Spore: draw a card when discarded.' },
-  rooted: { name: 'Rooted', text: 'Rooted: +1/round. Frost-proof.' },
+  rooted: { name: 'Rooted', text: 'Rooted: +1 power every round.' },
+  glow: { name: 'Glow', text: 'Glow: +1 forever if lit ✦.' },
   none: { name: '', text: 'A steady bed-holder.' },
 };
 
@@ -57,34 +58,34 @@ export const POOL = [
   creature('canopyowl', 'Canopy Owl', 'fern', 3, 4, 'spore', '🦉', 'common'),
   creature('elderfern', 'Elder Fern', 'fern', 4, 5, 'rooted', '🌿', 'rare'),
   creature('glasshart', 'Glass Hart', 'fern', 6, 8, 'bloom', '🦌', 'epic'),
-  creature('snowdrop', 'Snowdrop', 'fern', 2, 3, 'rooted', '❄️', 'rare'),
+  creature('moonmoth', 'Moon Moth', 'fern', 3, 5, 'glow', '🦋', 'rare'),
   // Beetle ● — armour and numbers.
   creature('pebblebug', 'Pebble Bug', 'beetle', 1, 2, 'guard', '🪲', 'common'),
   creature('brassbeetle', 'Brass Beetle', 'beetle', 2, 3, 'swarm', '🐞', 'common'),
   creature('stonescarab', 'Stone Scarab', 'beetle', 3, 5, 'guard', '🪨', 'common'),
   creature('beetlequeen', 'Beetle Queen', 'beetle', 5, 6, 'swarm', '👑', 'rare'),
   creature('ironstag', 'Iron Stag Beetle', 'beetle', 6, 9, 'guard', '⚙️', 'epic'),
-  creature('hollybeetle', 'Holly Beetle', 'beetle', 3, 5, 'guard', '🌿', 'rare'),
+  creature('fireflyjar', 'Firefly Jar', 'beetle', 2, 3, 'glow', '✨', 'rare'),
   // Snail ■ — slow, venomous, impossible to hurry.
   creature('dewsnail', 'Dew Snail', 'snail', 1, 2, 'rooted', '🐌', 'common'),
   creature('amberracer', 'Amber Racer', 'snail', 2, 4, 'venom', '🏁', 'common'),
   creature('shellknight', 'Shell Knight', 'snail', 3, 4, 'guard', '🐚', 'common'),
-  creature('mistmother', 'Mist Mother', 'snail', 4, 6, 'bloom', '🦋', 'rare'),
+  creature('mistmother', 'Mist Mother', 'snail', 4, 6, 'bloom', '🌫️', 'rare'),
   creature('slowcomet', 'The Slow Comet', 'snail', 6, 8, 'rooted', '☄️', 'epic'),
-  creature('hibernatingsnail', 'Hibernating Snail', 'snail', 4, 6, 'rooted', '💤', 'rare'),
-  // Fungus ◆ — frost-proof by nature, generous with spores.
+  creature('lanternsnail', 'Lantern Snail', 'snail', 4, 6, 'glow', '🏮', 'rare'),
+  // Fungus ◆ — spores, venom, and caps that glow on their own.
   creature('buttoncap', 'Button Cap', 'fungus', 1, 2, 'spore', '🍄', 'common'),
   creature('sporefrog', 'Spore Frog', 'fungus', 2, 3, 'venom', '🐸', 'common'),
   creature('gloomcap', 'Gloom Cap', 'fungus', 3, 5, 'spore', '🌑', 'common'),
   creature('twinwitch', 'Twin Witchcaps', 'fungus', 4, 5, 'swarm', '🧙', 'rare'),
   creature('myceliumking', 'Mycelium King', 'fungus', 7, 10, 'spore', '♟️', 'epic'),
-  creature('frostcap', 'Frost Cap', 'fungus', 3, 4, 'venom', '🧊', 'rare'),
+  creature('glowcap', 'Glowcap', 'fungus', 3, 4, 'glow', '🌟', 'rare'),
   // Tools resolve the moment they are clicked; they never take a bed.
   tool('rainjar', 'Rain Jar', 'fern', 2, '🫙', 'common', 'heal', 5, 'Heal your hero 5.'),
   tool('sunlens', 'Sun Lens', 'snail', 2, '🔍', 'common', 'draw', 2, 'Draw 2 cards.'),
   tool('shears', 'Pruning Shears', 'beetle', 3, '✂️', 'rare', 'prune', 0,
     'Prune: discard a rival card in a bed.'),
-  tool('goldenwater', 'Golden Watering Can', 'fungus', 3, '✨', 'epic', 'grow', 2,
+  tool('goldenwater', 'Golden Watering Can', 'fungus', 3, '💛', 'epic', 'grow', 2,
     'Every ally in a bed gains +2 power.'),
 ];
 
@@ -93,7 +94,7 @@ export const byId = Object.fromEntries(POOL.map((card) => [card.id, card]));
 let nextUid = 1;
 
 // A fresh instance of a design. Copies stay distinct objects, and
-// Rooted growth / watering-can bonuses ride on the instance.
+// Rooted growth / Glow light / watering-can bonuses ride on it.
 export function makeCard(id) {
   const design = byId[id];
   if (!design) throw new Error(`unknown card id: ${id}`);
@@ -144,10 +145,10 @@ export function cardText(card) {
   return card.kind === 'tool' ? card.text : KEYWORDS[card.keyword].text;
 }
 
-// Winter-hardy designs, for draft weighting and balance checks:
-// Rooted creatures plus every Fungus ignore the First Frost.
-export function isWinterHardy(card) {
-  return card.keyword === 'rooted' || card.suit === 'fungus';
+// Glow designs, for draft weighting and balance checks: these are
+// the cards that turn one lit round into permanent power.
+export function isGlowDesign(card) {
+  return card.keyword === 'glow';
 }
 
 export function rarityLabel(card) {

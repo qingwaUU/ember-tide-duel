@@ -1,29 +1,32 @@
-// state.js — pure rules for The Terrarium League: First Frost (no DOM).
-// att3 adds the Season Wheel (seasons.js): each round turns spring →
-// summer → autumn → First Frost, shifting bed bonuses, Bloom and
-// Compost, and shaving −1 off every bed card that is not winter-hardy.
+// state.js — pure rules for The Terrarium League: Firefly Season.
+// att4's system is FIREFLIES (fireflies.js): each round a drift of
+// fireflies lights one forecast bed — every card there gets +1,
+// and Glow cards standing in the light gain +1 permanently. The
+// forecast (tonight + tomorrow) is always on the table.
 //
 // A run is a ladder of five matches. Your life and your deck carry over;
 // winning a match earns a draft pick (or a heal). Inside a match:
 //   1. Each round both keepers refill Sap (3, 4, 5 … up to 7) and draw 1.
+//      Glow survivors in tonight's lit bed catch +1 permanent growth.
 //   2. You play creatures into the three beds / cast tools, may Compost
 //      once (discard a card for +1 Sap), then end your turn.
 //   3. The rival plays from a face-up hand; its next move is telegraphed.
-//   4. CLASH: each bed compares power. Bed bonus, Swarm, Rooted growth
-//      and the Canopy/Colony combos all count. The winner stays and
-//      deals the difference to the rival hero; the loser is discarded.
-//      Venom wins ties and drags its killer down; Guard softens a loss;
-//      Spore draws on the way out; an unopposed card hits for full power.
+//   4. CLASH: each bed compares power. Bed bonus, firefly light, Swarm,
+//      Rooted/Glow growth and the Canopy/Colony combos all count. The
+//      winner stays and deals the difference to the rival hero; the
+//      loser is discarded. Venom wins ties and drags its killer down;
+//      Guard softens a loss; Spore draws on the way out; an unopposed
+//      card hits for full power.
 //   5. First hero to 0 life loses the match.
 
 import { STARTER_DECK, buildDeckFromIds, draftChoices, makeCard, shuffle } from './cards.js';
 import { rivalAt } from './rivals.js';
-import { seasonPart, bloomHeal, compostYield, forecastText } from './seasons.js';
+import { fireflyPart, isGlow, isLit, forecastText } from './fireflies.js';
 
 export const BEDS = [
-  { id: 'sun', name: 'Sun Bed', icon: '☀️', favors: { fern: 2 }, text: 'Fern ▲ +2' },
-  { id: 'mist', name: 'Mist Bed', icon: '💧', favors: { snail: 1, fungus: 1 }, text: 'Snail ■ / Fungus ◆ +1' },
-  { id: 'stone', name: 'Stone Bed', icon: '🪨', favors: { beetle: 2 }, text: 'Beetle ● +2' },
+  { id: 'sun', name: 'Sun Bed', icon: '☀️', favors: { fern: 2 }, text: 'Fern +2' },
+  { id: 'mist', name: 'Mist Bed', icon: '💧', favors: { snail: 1, fungus: 1 }, text: 'Snail/Fungus +1' },
+  { id: 'stone', name: 'Stone Bed', icon: '🪨', favors: { beetle: 2 }, text: 'Beetle +2' },
 ];
 
 export const PLAYER_MAX_LIFE = 32;
@@ -130,7 +133,7 @@ export function startMatch(state) {
     drawCard(state, 'rival', true);
   }
   beginRound(state, true);
-  setBanner(state, `Match ${state.matchIndex + 1} vs ${def.name} — 🌧️ Spring Rain, your move! Frost lands round 4.`, 'turn');
+  setBanner(state, `Match ${state.matchIndex + 1} vs ${def.name} — ${forecastText(state.round, state.matchIndex)} Your move!`, 'firefly');
   logLine(state, `${def.name}, ${def.title}. ${def.ruleText}`);
 }
 
@@ -141,18 +144,24 @@ export function beginRound(state, first = false) {
       + (side === 'rival' ? state.rivalDef.sapBonus : 0);
     keeper.sap = keeper.maxSap;
     if (!first) drawCard(state, side);
-    // Rooted cards that survived the clash grow.
-    for (const card of keeper.beds) {
-      if (card && card.keyword === 'rooted' && !first) card.growth += 1;
-    }
+    keeper.beds.forEach((card, bedIndex) => {
+      if (!card || first) return;
+      // Rooted cards that survived the clash grow.
+      if (card.keyword === 'rooted') card.growth += 1;
+      // Glow survivors standing in tonight's lit bed catch the
+      // light for good: +1 permanent, on top of tonight's +1.
+      if (isGlow(card) && isLit(state.round, state.matchIndex, bedIndex)) {
+        card.growth += 1;
+        logLine(state, `✦ ${card.name} catches the fireflies: +1 forever (now ${card.power + card.growth}).`);
+      }
+    });
   }
   state.selectedUid = null;
   state.compostArmed = false;
   state.compostUsed = false;
   state.clashFx = [];
   state.lastPlayed = null;
-  // The wheel turns: print the forecast where the player will see it.
-  if (!first) logLine(state, forecastText(state.round));
+  if (!first) logLine(state, forecastText(state.round, state.matchIndex));
 }
 
 // Canopy / Colony: the two ways three beds combine. Returns
@@ -181,8 +190,8 @@ export function bedPower(state, side, bedIndex, beds = null) {
     const allies = row.filter((c, i) => c && i !== bedIndex && c.suit === card.suit).length;
     if (allies) parts.push({ label: `Swarm +${allies}`, value: allies });
   }
-  const season = seasonPart(state.round, bedIndex, card);
-  if (season) parts.push(season);
+  const light = fireflyPart(state.round, state.matchIndex, bedIndex);
+  if (light) parts.push(light);
   const combo = comboOf(row);
   if (combo) parts.push({ label: `${combo.name} +${combo.bonus}`, value: combo.bonus });
   if (side === 'rival' && state.rivalDef.ruleId === 'mistSnail'
@@ -220,10 +229,15 @@ export function playCreature(state, side, uid, bedIndex) {
   keeper.beds[bedIndex] = card;
   state.lastPlayed = { side, bed: bedIndex, uid: card.uid };
   logLine(state, `${keeper.name} plants ${card.name} (${card.power}) in the ${BEDS[bedIndex].name}.`);
+  // Planting Glow straight into tonight's light banks the +1
+  // forever immediately — the forecast made visible.
+  if (isGlow(card) && isLit(state.round, state.matchIndex, bedIndex)) {
+    card.growth += 1;
+    logLine(state, `✦ ${card.name} catches the fireflies: +1 forever (now ${card.power + card.growth}).`);
+  }
   if (card.keyword === 'bloom') {
-    const heal = bloomHeal(state.round);
-    keeper.life = Math.min(keeper.maxLife, keeper.life + heal);
-    logLine(state, `Bloom: ${keeper.name} heals ${heal}${heal > 2 ? ' (spring rain!)' : ''} (life ${keeper.life}).`);
+    keeper.life = Math.min(keeper.maxLife, keeper.life + 2);
+    logLine(state, `Bloom: ${keeper.name} heals 2 (life ${keeper.life}).`);
   }
   if (side === 'player') state.selectedUid = null;
   return null;
@@ -270,12 +284,11 @@ export function compostCard(state, uid) {
   const card = takeFromHand(state.player, uid);
   if (!card) return 'No such card.';
   state.player.discard.push(card);
-  const yieldSap = compostYield(state.round);
-  state.player.sap += yieldSap;
+  state.player.sap += 1;
   state.compostUsed = true;
   state.compostArmed = false;
   state.selectedUid = null;
-  logLine(state, `You compost ${card.name} for +${yieldSap} Sap${yieldSap > 1 ? ' (autumn harvest!)' : ''}.`);
+  logLine(state, `You compost ${card.name} for +1 Sap.`);
   return null;
 }
 

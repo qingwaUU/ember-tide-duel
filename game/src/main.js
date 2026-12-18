@@ -1,20 +1,21 @@
 // main.js — boot and wiring: state + render + input + the turn sequence
 // (you plant → the rival plants visibly, move by move → clash → next
-// round; win a match → draft → next keeper; beat all five → champion).
+// round under a new drift of fireflies; win a match → draft → next
+// keeper; beat all five → Keeper of the Glass Dome).
 
 import {
   createRun, startMatch, beginRound, playCreature, castTool, compostCard,
   resolveClash, matchWinner, winMatch, loseRun, applyDraftPick,
-  applyDraftHeal, setBanner, logLine,
+  applyDraftHeal, setBanner,
 } from './state.js';
 import { planRivalTurn } from './ai.js';
-import { seasonForRound } from './seasons.js';
+import { fireflyBanner } from './fireflies.js';
 import { render } from './render.js';
 import { bindInput } from './input.js';
 import { parseQuery, stageShot } from './shots.js';
 import {
   playSelect, playPlant, playTool, playClash, playHurt, playVictory, playDefeat, playDraft,
-  playFrost,
+  playFirefly,
 } from './audio.js';
 
 const root = document.getElementById('app');
@@ -114,7 +115,7 @@ function sleep(ms) {
 }
 
 // End turn: the rival executes its telegraphed plan one visible move at
-// a time, then every bed clashes, then the next round begins — or the
+// a time, then every bed clashes, then the fireflies drift on — or the
 // match (and maybe the run) ends.
 async function endTurn() {
   if (state.screen !== 'match' || state.phase !== 'player' || busy) return;
@@ -166,12 +167,10 @@ async function endTurn() {
   state.round += 1;
   state.phase = 'player';
   beginRound(state);
-  const season = seasonForRound(state.round);
-  setBanner(state, season.id === 'frost'
-    ? `❄️ Round ${state.round} — FIRST FROST! Beds −1 unless Rooted or Fungus. Your move!`
-    : `Round ${state.round} — ${season.icon} ${season.name}: ${season.short}. Your move! Sap ${state.player.maxSap}.`,
-  season.id === 'frost' ? 'frost' : 'turn');
-  if (season.id === 'frost') playFrost(state.muted);
+  setBanner(state,
+    `Round ${state.round} — ${fireflyBanner(state.round, state.matchIndex)} Your move! Sap ${state.player.maxSap}.`,
+    'firefly');
+  playFirefly(state.muted);
   draw();
 }
 

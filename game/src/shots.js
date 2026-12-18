@@ -1,12 +1,12 @@
 // shots.js — deterministic screenshot staging behind ?shot=….
 // Nothing here fakes a picture: each stager builds a real position
-// out of the game's own state (hands, beds, life, Sap, banner, log)
-// and lets the normal renderer draw it, so a screenshot can never
+// out of the game's own state (hands, beds, life, Sap, banner) and
+// lets the normal renderer draw it, so a screenshot can never
 // promise a screen the game itself cannot reach. ?seed=N replays a
-// run; the cover shot is the frost-round table against keeper 3.
+// run; the cover shot is the firefly-lit table against keeper 3.
 
 import { makeCard } from './cards.js';
-import { startMatch, setBanner, logLine, winMatch } from './state.js';
+import { startMatch, setBanner, winMatch } from './state.js';
 
 export function parseQuery(search) {
   const params = new URLSearchParams(search);
@@ -20,40 +20,38 @@ export function parseQuery(search) {
 const handOf = (ids) => ids.map((id) => makeCard(id));
 const bedsOf = (ids) => ids.map((id) => (id ? makeCard(id) : null));
 
-// Cover: round 4 against Sister Slow, the First Frost round. Your
-// Canopy is live, frost shaves Fern Fox and Stone Scarab, Spore
-// Frog stands frost-proof in the Mist Bed, her Mist Bed is empty
-// with Mist Mother telegraphed from her face-up hand, and your own
-// hand leads with Rooted answers (Snowdrop selected, Elder Fern).
+// Cover: round 3 against Sister Slow, fireflies lighting the Mist
+// Bed (round 3 + match 3 offset → Mist tonight, Stone tomorrow).
+// Your Canopy is live, Glowcap stands in the light already grown
+// +1 forever, her Mist Bed is empty with Mist Mother telegraphed
+// from her face-up hand, and your hand leads with Glow answers
+// (Lantern Snail selected, Moon Moth and Firefly Jar behind it).
 function stageTable(state) {
   state.matchIndex = 2;
-  state.deckList.push('elderfern', 'shears');
+  state.deckList.push('lanternsnail', 'moonmoth');
   state.playerLife = 17;
   startMatch(state);
-  Object.assign(state, { round: 4, log: [] });
-  Object.assign(state.player, { life: 17, sap: 4, maxSap: 6 });
-  Object.assign(state.rival, { life: 13, sap: 6, maxSap: 6 });
-  state.player.beds = bedsOf(['fernfox', 'sporefrog', 'stonescarab']);
+  Object.assign(state, { round: 3, log: [] });
+  Object.assign(state.player, { life: 17, sap: 4, maxSap: 5 });
+  Object.assign(state.rival, { life: 13, sap: 5, maxSap: 5 });
+  state.player.beds = bedsOf(['fernfox', 'glowcap', 'stonescarab']);
+  state.player.beds[1].growth = 1; // caught the light last drift
   state.rival.beds = bedsOf(['canopyowl', null, 'brassbeetle']);
   state.player.hand = handOf(
-    ['snowdrop', 'elderfern', 'amberracer', 'rainjar', 'frostcap']);
+    ['lanternsnail', 'moonmoth', 'amberracer', 'rainjar', 'fireflyjar']);
   state.rival.hand = handOf(
     ['mistmother', 'amberracer', 'gloomcap', 'sunlens', 'shellknight']);
   state.player.deck = state.player.deck.slice(0, 9);
   state.rival.deck = state.rival.deck.slice(0, 8);
   state.selectedUid = state.player.hand[0].uid;
-  // Log is newest-first; the rail prints the top two lines.
-  logLine(state, 'Spore Frog is Fungus ◆ — frost-proof in the Mist Bed.');
-  logLine(state, 'Canopy +1 live, but frost shaves Fern Fox and Stone Scarab.');
-  logLine(state, '❄️ First Frost! Beds −1 unless Rooted or Fungus.');
   setBanner(state,
-    '❄️ Round 4 — FIRST FROST: beds −1 unless Rooted/Fungus. '
+    '✦ Fireflies tonight: Mist Bed +1 — tomorrow the Stone Bed. '
     + 'She plants Mist Mother next: counter it!',
-    'frost');
+    'firefly');
 }
 
 // Win screen = victory banner plus the draft it earns, with two
-// winter-hardy rares on offer so the att3 draft answers show.
+// Glow rares on offer so the att4 draft answers show.
 function stageWin(state) {
   state.matchIndex = 1;
   state.deckList.push('elderfern');
@@ -65,13 +63,13 @@ function stageWin(state) {
     roundsPlayed: 11, damageDealt: 34, matchesWon: 1,
   });
   winMatch(state); // keeper 1 already beaten; this win makes two
-  state.draft = handOf(['beetlequeen', 'snowdrop', 'hibernatingsnail']);
+  state.draft = handOf(['beetlequeen', 'lanternsnail', 'moonmoth']);
 }
 
 // Loss screen with a believable run summary behind it.
 function stageLoss(state) {
   state.matchIndex = 2;
-  state.deckList.push('elderfern', 'shears');
+  state.deckList.push('lanternsnail', 'moonmoth');
   Object.assign(state.stats, {
     matchesWon: 2, cardsDrafted: 2, roundsPlayed: 17, damageDealt: 51,
   });

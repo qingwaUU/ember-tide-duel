@@ -3,8 +3,8 @@
 // player can read on the table and plan around. Life climbs 14 → 22
 // while your own life and deck carry over, so the run is an economy:
 // draft well, heal rarely, and arrive at the Dome with answers —
-// since att3, answers to the First Frost above all. Early keepers
-// run one Sap behind so the opening matches teach instead of punish.
+// since att4, Glow cards planted where the fireflies drift. Early
+// keepers run one Sap behind so the opening matches teach the beds.
 
 export const RIVALS = [
   {
@@ -34,12 +34,12 @@ export const RIVALS = [
     ruleId: 'stoneGuard',
     ruleText: 'House rule: all of Baron Bram’s Beetles ● have Guard.',
     // A beetle wall for the Stone Bed; Guard blunts every lost clash,
-    // and his Holly Beetle (att3) is the wall's winter coat.
+    // and his Firefly Jar (att4) banks light behind the wall.
     deck: [
       'pebblebug', 'pebblebug', 'brassbeetle', 'brassbeetle', 'stonescarab',
       'stonescarab', 'beetlequeen', 'fernfox', 'shellknight', 'gloomcap',
       'pebblebug', 'brassbeetle', 'stonescarab', 'rainjar', 'sunlens',
-      'canopyowl', 'amberracer', 'hollybeetle',
+      'canopyowl', 'amberracer', 'fireflyjar',
     ],
   },
   {
@@ -51,12 +51,12 @@ export const RIVALS = [
     sapBonus: 0,
     ruleId: 'mistSnail',
     ruleText: 'House rule: Sister Slow’s Snails have +1 extra power in the Mist Bed.',
-    // Snails stack the Mist Bed; her Hibernating Snail is Rooted, so
-    // it shrugs off the First Frost — contest the other two beds.
+    // Snails stack the Mist Bed; her Lantern Snail is Glow, so a lit
+    // Mist Bed makes it grow for good — contest the other two beds.
     deck: [
       'dewsnail', 'dewsnail', 'amberracer', 'amberracer', 'shellknight',
       'shellknight', 'mistmother', 'sporefrog', 'buttoncap', 'fernfox',
-      'dewsnail', 'amberracer', 'hibernatingsnail', 'rainjar', 'sunlens',
+      'dewsnail', 'amberracer', 'lanternsnail', 'rainjar', 'sunlens',
       'gloomcap', 'canopyowl', 'shellknight',
     ],
   },
@@ -69,12 +69,12 @@ export const RIVALS = [
     sapBonus: 0,
     ruleId: 'twinSpore',
     ruleText: 'House rule: the Twins’ Spore cards draw 2 cards, not 1.',
-    // Fungus is frost-proof, so the Twins love every fourth round;
-    // Venom plus double Spore makes each trade cost you twice.
+    // Fungus loves the dark shelf; their Glowcap turns every lit
+    // round into permanent power while Venom trades cost you twice.
     deck: [
       'buttoncap', 'buttoncap', 'sporefrog', 'sporefrog', 'gloomcap',
       'gloomcap', 'twinwitch', 'twinwitch', 'canopyowl', 'amberracer',
-      'buttoncap', 'sporefrog', 'frostcap', 'rainjar', 'sunlens',
+      'buttoncap', 'sporefrog', 'glowcap', 'rainjar', 'sunlens',
       'fernfox', 'stonescarab', 'twinwitch',
     ],
   },
@@ -87,13 +87,13 @@ export const RIVALS = [
     sapBonus: 1,
     ruleId: 'domeSap',
     ruleText: 'House rule: the Dome Keeper has +1 Sap every round.',
-    // Best of everything, winter-hardy rares included: Snowdrop and
-    // Frost Cap mean the frost round is the champion's to lose.
+    // Best of everything, Glow rares included: Moon Moth and Glowcap
+    // mean the lit bed is the champion's to lose.
     deck: [
       'elderfern', 'beetlequeen', 'mistmother', 'twinwitch', 'glasshart',
       'ironstag', 'slowcomet', 'myceliumking', 'canopyowl', 'stonescarab',
-      'shellknight', 'gloomcap', 'snowdrop', 'brassbeetle', 'amberracer',
-      'frostcap', 'rainjar', 'sunlens', 'elderfern', 'beetlequeen',
+      'shellknight', 'gloomcap', 'moonmoth', 'brassbeetle', 'amberracer',
+      'glowcap', 'rainjar', 'sunlens', 'elderfern', 'beetlequeen',
     ],
   },
 ];

@@ -1,6 +1,7 @@
 // input.js — mouse and keyboard, either one plays the whole game.
-// Mouse: click a hand card to select it, then click a bed to plant;
-// tools cast on the click (Pruning Shears then wants a rival bed).
+// Mouse: click a hand card to select it, then click a bed to plant
+// (plant Glow in the lit bed to bank +1 forever); tools cast
+// on the click (Pruning Shears then wants a rival bed).
 // Keyboard mirrors every step: 1–6 pick or cast from hand, Q/W/E
 // plant into Sun/Mist/Stone, Enter or Space ends the turn, C arms
 // Compost, Esc deselects, M mutes, Space starts a run, 1–4 draft.

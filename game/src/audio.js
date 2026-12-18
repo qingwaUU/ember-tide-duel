@@ -1,8 +1,9 @@
 // audio.js — glasshouse bleeps from oscillators, no sound files.
 // The AudioContext is born lazily inside the first user gesture, so
 // headless screenshot runs never block on one. Every cue is a short
-// note sequence; att3 adds a cold two-note chime for the round the
-// First Frost lands, so the wheel can be heard as well as read.
+// note sequence; att4 adds a warm rising twinkle for the round the
+// fireflies drift to a new bed, so the light can be heard as well
+// as read on the banner.
 
 let ctx = null;
 
@@ -63,10 +64,10 @@ export function playHurt(muted) {
   melody(muted, [[220, 0, 0.22]], 'square', 0.04);
 }
 
-// First Frost cue: high, cold, descending — glass icing over.
-// Played when a frost round begins, under the blue banner.
-export function playFrost(muted) {
-  melody(muted, [[1568, 0, 0.22], [1175, 0.14, 0.3]], 'sine', 0.07);
+// Firefly cue: three warm rising twinkles — light settling on a
+// new bed. Played when a round begins, under the ✦ banner.
+export function playFirefly(muted) {
+  melody(muted, [[988, 0, 0.16], [1319, 0.11, 0.18], [1760, 0.22, 0.28]], 'sine', 0.06);
 }
 
 export function playVictory(muted) {

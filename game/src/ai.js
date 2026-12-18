@@ -1,16 +1,16 @@
 // ai.js — how a rival keeper thinks, and what it tells you.
 // Planning is greedy and honest: every affordable creature is tried
 // in every empty bed and priced by the clash that would result —
-// bed favour, Swarm, Canopy/Colony, Guard, Venom, and (att3) the
-// Season Wheel, because bedPower already folds the season in. On
-// top of the raw math the keeper has tastes: it loves planting
-// where a suit thrives, saves Bloom for spring rain, and prefers
-// frost-proof cards when the wheel is about to freeze. The first
-// move of the finished plan is printed as the intent line, live, so
-// the player counters the real plan rather than a scripted hint.
+// bed favour, Swarm, Canopy/Colony, Guard, Venom, and (att4) the
+// firefly light, because bedPower already folds tonight's lit bed
+// in. On top of the raw math the keeper has tastes: it loves
+// planting where a suit thrives, and it plants Glow into tonight's
+// light (banking +1 forever) or ahead of tomorrow's drift. The
+// first move of the finished plan is printed as the intent line,
+// live, so the player counters the real plan, not a scripted hint.
 
 import { BEDS, bedPower, hasKeyword } from './state.js';
-import { seasonForRound, nextSeason, frostImmune } from './seasons.js';
+import { isGlow, isLit, litBedTomorrow } from './fireflies.js';
 
 // Price one hypothetical planting. `row` is the rival's beds as they
 // would stand with `card` added; the player's bed is read as-is.
@@ -34,22 +34,18 @@ function placementValue(state, card, bed, row) {
   } else {
     value -= 8; // feeding a card into a lost bed is just compost
   }
-  // Keyword tastes, season-aware since att3.
-  const season = seasonForRound(state.round);
+  // Keyword tastes.
   if (card.keyword === 'bloom' && state.rival.life <= state.rival.maxLife - 4) {
-    value += season.id === 'spring' ? 6 : 3; // spring rain doubles Bloom
+    value += 3;
   }
   if (card.keyword === 'rooted') value += 2; // survivors keep growing
   if (card.keyword === 'spore') value += 1; // a card back on the way out
-  // Frost is coming (or here): winter-hardy cards hold their number
-  // while everything else shaves, so the keeper roots early.
-  if ((season.id === 'frost' || nextSeason(state.round).id === 'frost')
-    && frostImmune(card)) {
-    value += 2;
-  }
-  // Autumn compost is rich, but keepers never compost — instead the
-  // Stone Bed bonus that season already prices into bedPower.
-  if (season.id === 'autumn' && bed === 2) value += 1;
+  // Fireflies: tonight's +1 is already in mine.total. Glow planted
+  // into the light also banks +1 forever; Glow planted where the
+  // drift lands tomorrow is next round's permanent growth — both
+  // are worth real points beyond this clash.
+  if (isGlow(card) && isLit(state.round, state.matchIndex, bed)) value += 5;
+  else if (isGlow(card) && bed === litBedTomorrow(state.round, state.matchIndex)) value += 2;
   return value;
 }
 
