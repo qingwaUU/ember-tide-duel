@@ -1,248 +1,249 @@
-// render.js — draws the whole table from state on every change.
-// Bright cream paper, teal + orange + leaf-green, chunky rounded cards
-// with big numerals so the duel reads at thumbnail size.
+// render.js — draws every screen from state on each change.
+// Cream cards on a deep-green glasshouse table, chunky numerals and
+// suit colour+shape on every card, so the game reads at thumbnail size.
+// The cover screenshot is a mid-match table: both hands, all three
+// beds, both life totals and the rival's telegraphed intent.
 
-import { ELEMENTS, abilityText, byId, makeCard } from './cards.js';
-import { LANE_NAMES, lanePower, elementCounts } from './state.js';
+import { SUITS, cardText, rarityLabel, makeCard } from './cards.js';
+import { BEDS, bedPower, comboOf, DRAFT_HEAL } from './state.js';
+import { ladderStatus, rivalAt } from './rivals.js';
+import { rivalIntentText } from './ai.js';
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-function elementChip(card) {
-  const el = ELEMENTS[card.element];
-  return `<span class="el-chip" style="background:${el.color}">${el.shape} ${el.name}</span>`;
-}
-
-// One card face. size: 'hand' (yours, big) | 'foe' (Brine's, smaller) |
-// 'lane' (compact, in a lane slot) | 'fan' (title-screen sample).
-export function cardHtml(card, size, opts = {}) {
-  const el = ELEMENTS[card.element];
-  const classes = ['card', `card-${size}`, `el-${card.element}`];
-  if (opts.selected) classes.push('selected');
-  if (opts.unaffordable) classes.push('unaffordable');
-  if (opts.fresh) classes.push('fresh');
-  if (card.kind === 'spell') classes.push('spell');
-  const power = card.kind === 'spell'
-    ? `<div class="card-power spell-tag">SPELL</div>`
-    : `<div class="card-power" title="Power">${card.power}</div>`;
-  const bonus = opts.bonusNote
-    ? `<div class="card-bonus">${esc(opts.bonusNote)}</div>`
-    : '';
-  return `
-  <div class="${classes.join(' ')}" ${opts.attrs || ''} style="--el:${el.color};--el-soft:${el.soft}">
-    <div class="card-top">
-      <span class="cost-badge" title="Cost in Sun drops">☀${card.cost}</span>
-      ${elementChip(card)}
-    </div>
-    <div class="card-art"><span class="card-glyph">${card.glyph}</span><span class="card-shape">${el.shape}</span></div>
-    <div class="card-name">${esc(card.name)}</div>
-    <div class="card-text">${esc(abilityText(card))}</div>
-    ${bonus}
-    ${power}
-  </div>`;
-}
-
-function lifeBar(hero) {
-  const pct = Math.max(0, Math.min(100, (hero.life / hero.maxLife) * 100));
-  const tone = hero.life <= 6 ? ' low' : '';
-  return `
-    <div class="life-wrap">
-      <div class="life-num${tone}">♥ ${Math.max(hero.life, 0)}</div>
-      <div class="life-bar"><div class="life-fill${tone}" style="width:${pct}%"></div></div>
-    </div>`;
-}
-
-function sunPips(hero) {
+function sapPips(keeper) {
   let pips = '';
-  for (let i = 0; i < hero.maxEnergy; i++) {
-    pips += `<span class="pip${i < hero.energy ? ' on' : ''}">☀</span>`;
+  for (let i = 0; i < keeper.maxSap; i++) {
+    pips += `<span class="pip${i < keeper.sap ? ' full' : ''}"></span>`;
   }
-  return `<span class="sun-pips" title="Sun-drop energy">${pips}<b>${hero.energy}/${hero.maxEnergy}</b></span>`;
+  return `<span class="pips">${pips}</span> <b>${keeper.sap}/${keeper.maxSap} Sap</b>`;
 }
 
-function heroPlate(state, side) {
-  const hero = side === 'player' ? state.player : state.ai;
-  const avatar = side === 'player' ? '🧭' : '⚓';
-  const title = side === 'player' ? 'YOU' : 'CAPTAIN BRINE';
-  return `
-  <div class="hero-plate ${side}">
-    <div class="hero-avatar">${avatar}</div>
-    <div class="hero-meta">
-      <div class="hero-name">${title}</div>
-      ${lifeBar(hero)}
-    </div>
-    <div class="hero-stats">
-      ${sunPips(hero)}
-      <span class="pile" title="Cards left in deck">Deck <b>${hero.deck.length}</b></span>
-      <span class="pile" title="Cards in discard">Discard <b>${hero.discard.length}</b></span>
-    </div>
-  </div>`;
+function lifeBar(keeper) {
+  const pct = Math.max(0, Math.min(100, (keeper.life / keeper.maxLife) * 100));
+  return `<div class="life-row"><span class="heart">♥ ${keeper.life}</span>`
+    + `<span class="life-bar"><span style="width:${pct}%"></span></span></div>`;
 }
 
-function laneSlot(state, side, lane) {
-  const hero = side === 'player' ? state.player : state.ai;
-  const card = hero.lanes[lane];
-  const fx = state.clashFx.find((f) => f.lane === lane && (f.side === side || f.side === 'both'));
-  const pop = fx ? `<div class="dmg-pop ${fx.side === 'both' ? 'tie' : ''}">${esc(fx.text)}</div>` : '';
+// One card face. size: hand | bed | mini | draft. powerInfo (bed cards)
+// prints the bonus breakdown under the name so every number is explained.
+export function cardHTML(card, options = {}) {
+  const suit = SUITS[card.suit];
+  const size = options.size || 'hand';
+  const classes = ['card', `size-${size}`];
+  if (options.selected) classes.push('selected');
+  if (options.unaffordable) classes.push('unaffordable');
+  if (options.justPlayed) classes.push('just-played');
+  if (options.clickable) classes.push('clickable');
+  const action = options.action
+    ? ` data-action="${options.action}" data-uid="${card.uid}"` : '';
+  const breakdown = options.powerInfo && options.powerInfo.parts.length > 1
+    ? `<div class="breakdown">= ${options.powerInfo.total} (${options.powerInfo.parts.slice(1).map((p) => p.label).join(', ')})</div>`
+    : '';
+  const powerBadge = card.kind === 'tool'
+    ? '<div class="power tool-badge">TOOL</div>'
+    : `<div class="power">${options.powerInfo ? options.powerInfo.total : card.power + card.growth}</div>`;
+  return `<div class="${classes.join(' ')}" style="--suit:${suit.color};--deep:${suit.deep};--soft:${suit.soft}"${action}>
+    <div class="card-top"><span class="cost">${card.cost}</span>
+      <span class="suit-pill">${suit.shape} ${suit.name}</span>
+      ${size === 'draft' ? `<span class="rarity">${rarityLabel(card)}</span>` : ''}</div>
+    <div class="card-art"><span class="shape-bg">${suit.shape}</span><span class="glyph">${card.glyph}</span></div>
+    <div class="card-name">${card.name}</div>
+    <div class="card-text">${cardText(card)}</div>
+    ${breakdown}${powerBadge}</div>`;
+}
+
+function keeperCard(state, side) {
+  const keeper = side === 'player' ? state.player : state.rival;
+  const subtitle = side === 'player'
+    ? `Deck ${state.deckList.length} · in pile ${keeper.deck.length}`
+    : state.rivalDef.title;
+  return `<div class="keeper-card ${side}">
+    <div class="keeper-head"><span class="keeper-glyph">${keeper.glyph}</span>
+      <div><div class="keeper-name">${keeper.name}</div>
+      <div class="keeper-sub">${subtitle}</div></div></div>
+    ${lifeBar(keeper)}
+    <div class="keeper-sap">${sapPips(keeper)}</div></div>`;
+}
+
+function bedSlot(state, side, bedIndex) {
+  const keeper = side === 'player' ? state.player : state.rival;
+  const card = keeper.beds[bedIndex];
+  const fx = state.clashFx.find((f) => f.bed === bedIndex && f.side === side);
+  const fxHTML = fx ? `<div class="damage-pop">${fx.text}</div>` : '';
   if (!card) {
-    const clickable = side === 'player' && state.phase === 'player' && state.selected >= 0;
-    return `<div class="slot empty ${side}${clickable ? ' target' : ''}" data-lane="${lane}" data-side="${side}">
-      <span class="slot-hint">${side === 'player' ? (clickable ? 'Play here ▼' : 'Empty lane') : 'Empty lane'}</span>${pop}
-    </div>`;
+    const hint = side === 'player' && state.phase === 'player' && state.selectedUid
+      ? 'Plant here' : 'empty bed';
+    return `<div class="bed-slot empty ${side}" data-action="${side === 'player' ? 'bed' : 'rival-bed'}"
+      data-bed="${bedIndex}"><span>${hint}</span>${fxHTML}</div>`;
   }
-  const info = lanePower(state, side, lane);
-  const bonusParts = info.parts.slice(1).map((p) => p.label).join(' · ');
-  const fresh = state.lastPlayed && state.lastPlayed.side === side
-    && state.lastPlayed.lane === lane && state.lastPlayed.uid === card.uid;
-  const shaking = state.phase === 'clash';
-  return `<div class="slot filled ${side}${shaking ? ' clash-shake' : ''}" data-lane="${lane}" data-side="${side}">
-    ${cardHtml(card, 'lane', { fresh, bonusNote: bonusParts ? `= ${info.total} (${bonusParts})` : '' })}
-    ${pop}
-  </div>`;
+  const justPlayed = state.lastPlayed && state.lastPlayed.side === side
+    && state.lastPlayed.bed === bedIndex;
+  return `<div class="bed-slot filled ${side}" data-action="${side === 'player' ? 'bed' : 'rival-bed'}"
+    data-bed="${bedIndex}">${cardHTML(card, {
+      size: 'bed', powerInfo: bedPower(state, side, bedIndex), justPlayed,
+    })}${fxHTML}</div>`;
 }
 
-function laneColumn(state, lane) {
-  const p = lanePower(state, 'player', lane);
-  const a = lanePower(state, 'ai', lane);
-  let vs = '<span class="vs-idle">VS</span>';
-  if (p && a) {
-    const verdict = p.total > a.total ? 'you win lane' : p.total < a.total ? 'Brine wins lane' : 'tie!';
-    vs = `<span class="vs-score">${a.total} <small>vs</small> ${p.total}</span><span class="vs-verdict">${verdict}</span>`;
-  } else if (p) {
-    vs = `<span class="vs-score">${p.total} unopposed!</span>`;
-  } else if (a) {
-    vs = `<span class="vs-score">${a.total} unopposed!</span>`;
-  }
-  return `
-  <div class="lane-col">
-    ${laneSlot(state, 'ai', lane)}
-    <div class="lane-mid"><div class="lane-name">${LANE_NAMES[lane]}</div><div class="vs">${vs}</div></div>
-    ${laneSlot(state, 'player', lane)}
-  </div>`;
+function ladderPips(state) {
+  return ladderStatus(state.matchIndex, state.screen).map((r) =>
+    `<span class="ladder-pip ${r.status}" title="${r.name}">${r.glyph}</span>`).join('');
 }
 
-function legendHtml() {
-  return `
-  <div class="legend">
-    <div class="legend-title">Element triangle · advantage +2</div>
-    <div class="legend-row">
-      <span class="legend-el" style="--el:${ELEMENTS.ember.color}">▲ Ember</span><span class="legend-arrow">beats ▶</span>
-      <span class="legend-el" style="--el:${ELEMENTS.grove.color}">◆ Grove</span><span class="legend-arrow">beats ▶</span>
-      <span class="legend-el" style="--el:${ELEMENTS.tide.color}">▼ Tide</span><span class="legend-arrow">beats ▶</span>
-      <span class="legend-el" style="--el:${ELEMENTS.ember.color}">▲</span>
-    </div>
-    <div class="legend-note">Harmony: 2+ lanes of one element → +1 power each.</div>
-  </div>`;
+function comboBox(state) {
+  const mine = comboOf(state.player.beds);
+  const theirs = comboOf(state.rival.beds);
+  const line = (label, combo) => combo
+    ? `<div class="combo-on">${label}: ${combo.name} +${combo.bonus} to every bed!</div>`
+    : `<div class="combo-off">${label}: no combo yet</div>`;
+  return `<div class="rail-box combo-box"><h3>Combos</h3>
+    ${line('You', mine)}${line(state.rival.name, theirs)}
+    <p>Canopy: 3 different suits = all +1.<br>Colony: 3 of one suit = all +2.</p></div>`;
 }
 
-function harmonyNote(state, side) {
-  const counts = elementCounts(state, side);
-  const hot = Object.entries(counts).filter(([, n]) => n >= 2);
-  if (!hot.length) return '';
-  return hot.map(([el]) => `${ELEMENTS[el].shape} Harmony +1`).join(' · ');
-}
-
-function duelHtml(state, muted) {
-  const foeHand = state.ai.hand.map((card, i) => cardHtml(card, 'foe', {
-    attrs: `data-foe-hand="${i}" title="Captain Brine's hand is face-up"`,
+function matchHTML(state) {
+  const rivalHand = state.rival.hand.map((card) =>
+    cardHTML(card, { size: 'mini', unaffordable: card.cost > state.rival.sap })).join('');
+  const playerHand = state.player.hand.map((card, i) => cardHTML(card, {
+    size: 'hand',
+    action: 'hand-card',
+    clickable: state.phase === 'player',
+    selected: state.selectedUid === card.uid,
+    unaffordable: card.cost > state.player.sap && !state.compostArmed,
   })).join('');
-  const myHand = state.player.hand.map((card, i) => cardHtml(card, 'hand', {
-    selected: state.selected === i,
-    unaffordable: card.cost > state.player.energy || state.phase !== 'player',
-    attrs: `data-hand="${i}" title="Key ${i + 1}${card.kind === 'spell' ? ' — click to cast' : ' — click, then pick a lane (Q/W/E)'}"`,
-  })).join('');
-  const phaseText = state.phase === 'player' ? 'Your move'
-    : state.phase === 'ai' ? 'Captain Brine plays…'
-      : state.phase === 'clash' ? 'CLASH!' : '';
-  const endDisabled = state.phase !== 'player' ? 'disabled' : '';
-  return `
-  <div class="table">
-    <header class="top-row">
-      ${heroPlate(state, 'ai')}
-      <div class="foe-hand-wrap">
-        <div class="hand-label">Captain Brine's hand (face-up)</div>
-        <div class="foe-hand">${foeHand || '<span class="no-cards">no cards</span>'}</div>
-      </div>
+  const beds = BEDS.map((bed, i) => {
+    const mine = bedPower(state, 'player', i);
+    const theirs = bedPower(state, 'rival', i);
+    const versus = mine || theirs
+      ? `<b class="vs">${theirs ? theirs.total : '–'} vs ${mine ? mine.total : '–'}</b>` : '';
+    return `<div class="bed-col">${bedSlot(state, 'rival', i)}
+      <div class="bed-strip">${bed.icon} ${bed.name} · ${bed.text} ${versus}</div>
+      ${bedSlot(state, 'player', i)}</div>`;
+  }).join('');
+  const log = state.log.map((line) => `<li>${line}</li>`).join('');
+  const turnLabel = state.phase === 'player' ? 'Your move'
+    : state.phase === 'rival' ? `${state.rival.name} is planting…` : 'Clash!';
+  return `<div class="screen match">
+    <header class="topbar">
+      <div class="logo">🌿 The Terrarium League</div>
+      <div class="ladder">${ladderPips(state)}</div>
+      <div class="topbar-right">Match ${state.matchIndex + 1} of 5 · Round ${state.round}
+        <button class="small-btn" data-action="mute">${state.muted ? '🔇' : '🔊'}</button></div>
     </header>
-
-    <main class="mid-row">
-      <section class="board">
-        <div class="banner ${state.bannerKind}">${esc(state.banner)}</div>
-        <div class="lanes">${[0, 1, 2].map((l) => laneColumn(state, l)).join('')}</div>
-      </section>
-      <aside class="sidebar">
-        <div class="round-box">
-          <div class="round-num">Round ${state.round}</div>
-          <div class="phase-text">${phaseText}</div>
-          <div class="harmony-line">${harmonyNote(state, 'player') || 'No Harmony yet'}</div>
+    <div class="match-grid">
+      <main class="table">
+        <section class="zone rival-zone">${keeperCard(state, 'rival')}
+          <div class="hand-wrap"><div class="zone-label">${state.rival.name}’s hand — face-up, read the plan</div>
+          <div class="hand-row">${rivalHand || '<div class="no-cards">no cards</div>'}</div></div>
+        </section>
+        <div class="banner ${state.bannerKind}">${state.banner}</div>
+        <section class="beds">${beds}</section>
+        <section class="zone player-zone">${keeperCard(state, 'player')}
+          <div class="hand-wrap"><div class="zone-label">Your hand — click a card, then a bed · tools cast on click</div>
+          <div class="hand-row">${playerHand || '<div class="no-cards">no cards — end the turn</div>'}</div></div>
+        </section>
+      </main>
+      <aside class="rail">
+        <div class="rail-box intent-box"><h3>👁 Rival intent</h3>
+          <p>${rivalIntentText(state)}</p>
+          <p class="house-rule">${state.rivalDef.ruleText}</p></div>
+        ${comboBox(state)}
+        <div class="rail-box log-box"><h3>Glasshouse log</h3><ul>${log}</ul></div>
+        <div class="rail-actions">
+          <button class="compost-btn${state.compostArmed ? ' armed' : ''}" data-action="compost"
+            ${state.phase !== 'player' || state.compostUsed ? 'disabled' : ''}>
+            ♻️ Compost${state.compostUsed ? ' (used)' : ': discard → +1 Sap'}</button>
+          <button class="end-turn-btn" data-action="end-turn"
+            ${state.phase !== 'player' ? 'disabled' : ''}>${turnLabel} ⏎</button>
+          <p class="keys-hint">Keys: 1–6 pick card · Q/W/E plant in Sun/Mist/Stone · Enter end turn · C compost · M mute</p>
         </div>
-        ${legendHtml()}
-        <div class="log-box">
-          <div class="log-title">Duel log</div>
-          ${state.log.map((l) => `<div class="log-line">${esc(l)}</div>`).join('') || '<div class="log-line">—</div>'}
-        </div>
-        <div class="keys-hint">Keys: 1–7 pick card · Q/W/E lane · Enter end turn · M ${muted ? 'unmute' : 'mute'}</div>
       </aside>
-    </main>
+    </div></div>`;
+}
 
-    <footer class="bottom-row">
-      ${heroPlate(state, 'player')}
-      <div class="my-hand-wrap">
-        <div class="hand-label">Your hand — click a creature, then a lane · spells cast on click</div>
-        <div class="my-hand">${myHand || '<span class="no-cards">no cards — end your turn</span>'}</div>
+function leafConfetti() {
+  const leaves = ['🍃', '🌿', '🍀', '🌱', '🍃', '🌿', '🍀', '🌱', '🍃', '🌿', '🍀', '🌱'];
+  return `<div class="confetti">${leaves.map((leaf, i) =>
+    `<span style="left:${4 + i * 8}%;animation-delay:${(i % 5) * 0.22}s">${leaf}</span>`).join('')}</div>`;
+}
+
+function titleHTML(state) {
+  const ladder = ladderStatus(0, 'title').map((r, i) =>
+    `<div class="ladder-row"><span class="ladder-glyph">${r.glyph}</span>
+      <div><b>${i + 1}. ${r.name}</b><span>${r.title} · ♥ ${r.life}</span></div></div>`).join('');
+  const samples = ['elderfern', 'beetlequeen', 'mistmother', 'twinwitch']
+    .map((id) => cardHTML(makeCard(id), { size: 'hand' })).join('');
+  return `<div class="screen title-screen">
+    <div class="title-left">
+      <div class="title-kicker">A DRAFTING CARD GAME IN A GLASSHOUSE</div>
+      <h1>The Terrarium<br>League</h1>
+      <p class="hook">Draft a living deck, outgrow <b>five rival keepers</b>,
+        and bloom before the glass fogs.</p>
+      <div class="how-to">
+        <div><b>1 · Plant</b><span>Spend Sap to plant creatures in the Sun, Mist and
+          Stone beds. Each bed favours a suit: Fern ▲, Beetle ●, Snail ■, Fungus ◆.</span></div>
+        <div><b>2 · Combine</b><span>Canopy (3 different suits) gives all +1; Colony
+          (3 of one suit) gives all +2. Swarm, Venom, Guard, Spore, Rooted, Bloom.</span></div>
+        <div><b>3 · Read &amp; draft</b><span>The rival’s hand is face-up and its next
+          move is telegraphed. Win, then draft 1 of 3 cards — or heal ${DRAFT_HEAL} instead.
+          Your life and deck carry through all five matches.</span></div>
       </div>
-      <button id="end-turn" class="end-turn" ${endDisabled}>End Turn ⏎</button>
-    </footer>
-  </div>`;
-}
-
-function titleHtml() {
-  const fanIds = ['pyrewing', 'elderwood', 'tidetitan', 'sunmane', 'reef'];
-  const fan = fanIds.map((id, i) => `<div class="fan-card" style="--rot:${(i - 2) * 7}deg;--lift:${Math.abs(i - 2) * 10}px">${cardHtml(makeCard(id), 'fan')}</div>`).join('');
-  return `
-  <div class="title-screen">
-    <div class="title-kicker">A LANE CARD DUEL ON THE SUNNY SHORE</div>
-    <h1 class="game-title"><span class="t-ember">Ember</span> <span class="t-tide">Tide</span> <span class="t-grove">Duel</span></h1>
-    <p class="title-sub">Out-play <b>Captain Brine</b> across three lanes. First hero to 0 ♥ loses — you both start at 20.</p>
-    <div class="fan">${fan}</div>
-    ${legendHtml()}
-    <div class="howto">
-      <div><b>1 · Play</b> — spend ☀ Sun drops (refill + grow each round) to put creatures in Reef, Dune and Grove lanes. Spells heal, draw or blast at once.</div>
-      <div><b>2 · Clash</b> — after Brine plays, lanes compare power. Element advantage <b>+2</b>, Harmony <b>+1</b>. The winner stays and deals the difference to the rival hero; unopposed creatures hit for full power.</div>
-      <div><b>3 · Read him</b> — Brine's hand is face-up. Counter his element, guard your lanes, and watch his big cards coming.</div>
+      <button class="start-btn" data-action="start">🌱 Start the run (Space)</button>
+      <p class="keys-hint">Mouse or keys: 1–6 pick · Q/W/E plant · Enter end turn · C compost · M mute</p>
     </div>
-    <button id="start-btn" class="start-btn">▶ Start Duel <small>(Space)</small></button>
-    <div class="keys-hint">Mouse or keys: 1–7 pick card · Q/W/E choose lane · Enter end turn · M mute</div>
-  </div>`;
+    <div class="title-right">
+      <h2>The five keepers</h2>${ladder}
+      <div class="sample-row">${samples}</div>
+    </div></div>`;
 }
 
-function overHtml(state) {
-  const won = state.winner === 'player';
-  return `
-  <div class="over-overlay">
-    <div class="over-card ${won ? 'win' : 'lose'}">
-      <div class="over-word">${won ? 'VICTORY!' : 'DEFEAT'}</div>
-      <div class="over-sub">${won
-        ? 'Captain Brine strikes his colours and sails home for tea.'
-        : 'Captain Brine plants his flag on your shore… this time.'}</div>
-      <div class="over-stats">
-        <div><span>Your life</span><b>♥ ${Math.max(state.player.life, 0)}</b></div>
-        <div><span>Brine's life</span><b>♥ ${Math.max(state.ai.life, 0)}</b></div>
-        <div><span>Rounds played</span><b>${state.round}</b></div>
-      </div>
-      <button id="again-btn" class="start-btn">${won ? '▶ Play Again' : '▶ Try Again'} <small>(Space)</small></button>
+function draftHTML(state) {
+  const choices = state.draft.map((card) =>
+    `<div class="draft-choice" data-action="draft-pick" data-uid="${card.uid}" data-id="${card.id}">
+      ${cardHTML(card, { size: 'draft', clickable: true })}
+      <div class="draft-cta">Draft ${card.name}</div></div>`).join('');
+  return `<div class="screen draft-screen">${leafConfetti()}
+    <div class="draft-kicker">MATCH ${state.matchIndex + 1} WON · ${state.stats.matchesWon} OF 5 KEEPERS BEATEN</div>
+    <h1 class="victory">🏆 Victory over ${state.rivalDef.name}!</h1>
+    <p class="hook">Your deck grows: draft <b>1 of these 3 cards</b> for the next
+      keeper — or refuse them and heal. You are at ♥ ${state.playerLife}.</p>
+    <div class="draft-row">${choices}
+      <div class="draft-choice heal-choice" data-action="draft-heal">
+        <div class="heal-card"><div class="heal-glyph">🫙</div>
+          <div class="heal-name">Rest &amp; Water</div>
+          <div class="heal-text">Refuse the draft.<br>Heal ${DRAFT_HEAL} life instead.</div>
+          <div class="heal-amount">♥ +${DRAFT_HEAL}</div></div>
+        <div class="draft-cta">Heal ${DRAFT_HEAL}</div></div>
     </div>
+    <p class="keys-hint">Deck: ${state.deckList.length} cards · keys 1–3 draft, 4 heals</p>
+    <div class="next-keeper">Next keeper: ${rivalAt(state.matchIndex + 1).glyph}
+      ${rivalAt(state.matchIndex + 1).name}, ${rivalAt(state.matchIndex + 1).title}
+      · ♥ ${rivalAt(state.matchIndex + 1).life} — ${rivalAt(state.matchIndex + 1).ruleText}</div>
   </div>`;
 }
 
-export function render(root, state, muted) {
-  if (state.screen === 'title') {
-    root.innerHTML = titleHtml();
-    return;
-  }
-  root.innerHTML = duelHtml(state, muted) + (state.screen === 'over' ? overHtml(state) : '');
+function endHTML(state, won) {
+  const title = won ? '👑 Keeper of the Glass Dome!' : '🍂 The glass has fogged…';
+  const sub = won
+    ? 'All five keepers outgrown. Your living deck blooms under the dome.'
+    : `${state.rivalDef.name} outgrew you in match ${state.matchIndex + 1}. The League keeps your seeds for next time.`;
+  return `<div class="screen end-screen ${won ? 'won' : 'lost'}">${won ? leafConfetti() : ''}
+    <h1 class="${won ? 'victory' : 'defeat'}">${title}</h1>
+    <p class="hook">${sub}</p>
+    <div class="run-summary">
+      <div><b>${state.stats.matchesWon} / 5</b><span>keepers beaten</span></div>
+      <div><b>${state.deckList.length}</b><span>cards in your deck</span></div>
+      <div><b>${state.stats.cardsDrafted}</b><span>cards drafted</span></div>
+      <div><b>${state.stats.roundsPlayed}</b><span>rounds played</span></div>
+      <div><b>${state.stats.damageDealt}</b><span>damage dealt</span></div>
+    </div>
+    <div class="ladder end-ladder">${ladderPips(state)}</div>
+    <button class="start-btn" data-action="start">🌱 ${won ? 'Defend the dome' : 'Try again'} (Space)</button>
+  </div>`;
 }
 
-// Sample card for docs/tests that want a face without a full game.
-export function sampleCard(id) {
-  return cardHtml(makeCard(id in byId ? id : 'pyrewing'), 'fan');
+export function render(state, root) {
+  if (state.screen === 'title') root.innerHTML = titleHTML(state);
+  else if (state.screen === 'match') root.innerHTML = matchHTML(state);
+  else if (state.screen === 'draft') root.innerHTML = draftHTML(state);
+  else if (state.screen === 'champion') root.innerHTML = endHTML(state, true);
+  else root.innerHTML = endHTML(state, false);
 }

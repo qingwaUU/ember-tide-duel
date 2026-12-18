@@ -1,140 +1,217 @@
 // main.js — boot and wiring: state + render + input + the turn sequence
-// (player → Captain Brine plays visibly → clash → next round).
+// (you plant → the rival plants visibly, move by move → clash → next
+// round; win a match → draft → next keeper; beat all five → champion).
 
 import {
-  createGame, startDuel, beginRound, playCreature, castSpell,
-  aiChoosePlay, aiApplyPlay, resolveClash, checkWin, setBanner, logLine,
+  createRun, startMatch, beginRound, playCreature, castTool, compostCard,
+  resolveClash, matchWinner, winMatch, loseRun, applyDraftPick,
+  applyDraftHeal, setBanner, logLine,
 } from './state.js';
+import { planRivalTurn } from './ai.js';
 import { render } from './render.js';
-import { attachInput } from './input.js';
-import { parseParams, stagedGame } from './shots.js';
-import { sfx, toggleMute, isMuted } from './audio.js';
+import { bindInput } from './input.js';
+import { parseQuery, stageShot } from './shots.js';
+import {
+  playSelect, playPlant, playTool, playClash, playHurt, playVictory, playDefeat, playDraft,
+} from './audio.js';
 
 const root = document.getElementById('app');
-const { seed, shot } = parseParams(window.location.search);
-let state = stagedGame(seed, shot);
-let busy = false; // true while Brine/clash animations run
+const { seed, shot } = parseQuery(window.location.search);
+let state = createRun(seed);
+let runCount = 0;
+let busy = false; // true while the rival/clash sequence is animating
 
 function draw() {
-  render(root, state, isMuted());
+  render(state, root);
 }
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function freshDuel() {
-  // A new shuffle each rematch, still seeded so a ?seed= link replays.
-  state = createGame(seed + state.round * 131 + state.player.discard.length);
-  startDuel(state);
-  busy = false;
+function complain(message) {
+  setBanner(state, message, 'warn');
+  playHurt(state.muted);
   draw();
 }
 
-const handlers = {
-  onStart() {
-    if (state.screen === 'title') {
-      startDuel(state);
-      sfx.play();
-      draw();
-    } else if (state.screen === 'over') {
-      freshDuel();
-      sfx.play();
-    }
-  },
+function startRun() {
+  if (busy) return;
+  runCount += 1;
+  const muted = state.muted;
+  state = createRun(seed + (runCount - 1) * 101);
+  state.muted = muted;
+  startMatch(state);
+  playPlant(state.muted);
+  draw();
+}
 
-  onMute() {
-    toggleMute();
+function handCard(uid) {
+  if (state.screen !== 'match' || state.phase !== 'player' || busy) return;
+  const card = state.player.hand.find((c) => c.uid === uid);
+  if (!card) return;
+  if (state.compostArmed) {
+    const error = compostCard(state, uid);
+    if (error) return complain(error);
+    playTool(state.muted);
+    setBanner(state, `Composted ${card.name}: +1 Sap. Now plant something big.`, 'turn');
+    return draw();
+  }
+  if (card.kind === 'tool' && card.tool !== 'prune') {
+    const error = castTool(state, 'player', uid);
+    if (error) return complain(error);
+    playTool(state.muted);
+    return draw();
+  }
+  // Creatures and Pruning Shears select first, then take a bed target.
+  state.selectedUid = state.selectedUid === uid ? null : uid;
+  playSelect(state.muted);
+  if (state.selectedUid) {
+    setBanner(state, card.kind === 'tool'
+      ? `${card.name}: now click a rival card in a bed to prune it.`
+      : `${card.name} (${card.power}) selected — click a bed to plant it.`, 'turn');
+  }
+  draw();
+}
+
+function selectedCard() {
+  return state.player.hand.find((c) => c.uid === state.selectedUid) || null;
+}
+
+function bed(bedIndex) {
+  if (state.screen !== 'match' || state.phase !== 'player' || busy) return;
+  const card = selectedCard();
+  if (!card) return complain('Pick a card from your hand first, then a bed.');
+  if (card.kind === 'tool') return complain('Pruning Shears target a rival bed — click one of hers.');
+  const error = playCreature(state, 'player', card.uid, bedIndex);
+  if (error) return complain(error);
+  playPlant(state.muted);
+  draw();
+}
+
+function rivalBed(bedIndex) {
+  if (state.screen !== 'match' || state.phase !== 'player' || busy) return;
+  const card = selectedCard();
+  if (!card || card.kind !== 'tool' || card.tool !== 'prune') return;
+  const error = castTool(state, 'player', card.uid, bedIndex);
+  if (error) return complain(error);
+  playTool(state.muted);
+  draw();
+}
+
+function compost() {
+  if (state.screen !== 'match' || state.phase !== 'player' || busy) return;
+  if (state.compostUsed) return complain('Already composted this round.');
+  state.compostArmed = !state.compostArmed;
+  state.selectedUid = null;
+  setBanner(state, state.compostArmed
+    ? 'Compost: click a hand card to discard it for +1 Sap.'
+    : 'Compost cancelled.', 'turn');
+  playSelect(state.muted);
+  draw();
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// End turn: the rival executes its telegraphed plan one visible move at
+// a time, then every bed clashes, then the next round begins — or the
+// match (and maybe the run) ends.
+async function endTurn() {
+  if (state.screen !== 'match' || state.phase !== 'player' || busy) return;
+  busy = true;
+  state.selectedUid = null;
+  state.compostArmed = false;
+  state.phase = 'rival';
+  setBanner(state, `${state.rival.name} is planting…`, 'rival');
+  draw();
+  await sleep(550);
+
+  for (const move of planRivalTurn(state)) {
+    const error = move.type === 'tool'
+      ? castTool(state, 'rival', move.uid)
+      : playCreature(state, 'rival', move.uid, move.bed);
+    if (!error) {
+      if (move.type === 'tool') playTool(state.muted);
+      else playPlant(state.muted);
+      draw();
+      await sleep(650);
+    }
+  }
+
+  state.phase = 'clash';
+  const result = resolveClash(state);
+  playClash(state.muted);
+  if (result.playerDamage > 0) playHurt(state.muted);
+  setBanner(state,
+    `Clash! You deal ${result.rivalDamage}, take ${result.playerDamage}. `
+    + `Life: you ♥ ${Math.max(0, state.player.life)} · ${state.rival.name} ♥ ${Math.max(0, state.rival.life)}.`,
+    result.rivalDamage >= result.playerDamage ? 'good' : 'warn');
+  draw();
+  await sleep(1500);
+
+  const winner = matchWinner(state);
+  busy = false;
+  if (winner === 'player') {
+    playVictory(state.muted);
+    winMatch(state); // -> draft screen, or champion after keeper 5
+    draw();
+    return;
+  }
+  if (winner === 'rival') {
+    playDefeat(state.muted);
+    loseRun(state);
+    draw();
+    return;
+  }
+  state.round += 1;
+  state.phase = 'player';
+  beginRound(state);
+  setBanner(state, `Round ${state.round} — your move! Sap refilled to ${state.player.maxSap}.`, 'turn');
+  logLine(state, `Round ${state.round} begins.`);
+  draw();
+}
+
+function draftPick(cardId) {
+  if (state.screen !== 'draft' || busy) return;
+  playDraft(state.muted);
+  applyDraftPick(state, cardId);
+  draw();
+}
+
+function draftHeal() {
+  if (state.screen !== 'draft' || busy) return;
+  playTool(state.muted);
+  applyDraftHeal(state);
+  draw();
+}
+
+const actions = {
+  start: startRun,
+  handCard,
+  bed,
+  rivalBed,
+  compost,
+  endTurn,
+  draftPick,
+  draftHeal,
+  mute() {
+    state.muted = !state.muted;
     draw();
   },
-
-  onHandCard(index) {
-    if (busy || state.screen !== 'duel' || state.phase !== 'player') return;
-    const card = state.player.hand[index];
-    if (!card) return;
-    if (card.kind === 'spell') {
-      const err = castSpell(state, 'player', index);
-      if (err) setBanner(state, err, 'warn');
-      else sfx.spell();
-      if (state.screen === 'over') sfx[state.winner === 'player' ? 'win' : 'lose']();
-      draw();
-      return;
-    }
-    state.selected = state.selected === index ? -1 : index;
-    if (state.selected >= 0) {
-      sfx.select();
-      setBanner(state, `${card.name} selected — now click a lane (Q / W / E).`, 'turn');
-    }
-    draw();
-  },
-
-  onLane(lane) {
-    if (busy || state.screen !== 'duel' || state.phase !== 'player') return;
-    if (state.selected < 0) {
-      setBanner(state, 'Pick a card from your hand first (click or keys 1–7).', 'warn');
-      draw();
-      return;
-    }
-    const err = playCreature(state, 'player', state.selected, lane);
-    if (err) {
-      setBanner(state, err, 'warn');
-    } else {
-      sfx.play();
-      setBanner(state, 'Played! Play more, or End Turn (Enter) to let Brine answer.', 'turn');
-    }
-    draw();
-  },
-
-  async onEndTurn() {
-    if (busy || state.screen !== 'duel' || state.phase !== 'player') return;
-    busy = true;
-    state.selected = -1;
-    state.phase = 'ai';
-    setBanner(state, 'Captain Brine studies his face-up hand…', 'ai');
-    draw();
-    await wait(650);
-
-    // Brine plays one card at a time so you can follow his plan.
-    for (let guard = 0; guard < 8; guard++) {
-      const action = aiChoosePlay(state);
-      if (!action || !aiApplyPlay(state, action)) break;
-      sfx.play();
-      draw();
-      await wait(620);
-      if (state.screen === 'over') break;
-    }
-    if (state.screen === 'over') {
-      sfx[state.winner === 'player' ? 'win' : 'lose']();
-      busy = false;
-      draw();
-      return;
-    }
-
-    state.phase = 'clash';
-    const events = resolveClash(state);
-    setBanner(
-      state,
-      events.length ? `CLASH! ${events[0].text}` : 'CLASH! Every lane is empty — no damage.',
-      'clash',
-    );
-    sfx.clash();
-    draw();
-    await wait(1250);
-
-    if (checkWin(state)) {
-      sfx[state.winner === 'player' ? 'win' : 'lose']();
-      busy = false;
-      draw();
-      return;
-    }
-
-    state.round += 1;
-    beginRound(state);
-    state.phase = 'player';
-    setBanner(state, `Round ${state.round} — Sun drops refilled to ${state.player.maxEnergy}. Your move!`, 'turn');
-    logLine(state, `— Round ${state.round} begins. You ${state.player.life} ♥ · Brine ${state.ai.life} ♥ —`);
-    busy = false;
+  deselect() {
+    state.selectedUid = null;
+    state.compostArmed = false;
     draw();
   },
 };
 
-attachInput(root, handlers);
+bindInput(root, () => state, actions);
+
+// Fit the 1280x800 stage into any desktop window without scrolling.
+function fitStage() {
+  const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 800);
+  root.style.transform = `translate(-50%, -50%) scale(${scale})`;
+}
+window.addEventListener('resize', fitStage);
+fitStage();
+
+if (shot) stageShot(state, shot);
 draw();

@@ -1,82 +1,93 @@
-// shots.js — ?seed=N parsing and ?shot=title|duel|win|loss staging.
-// Staging drives the game's own state objects (real hands, lanes, lives,
+// shots.js — ?seed=N parsing and ?shot=table|title|win|loss staging.
+// Staging drives the game's own state objects (real hands, beds, lives,
 // banner, log) so screenshots show exactly what a player would see.
+// The cover shot is the table: a mid-match position against keeper 3
+// with every bed planted, both hands face-up and a Canopy combo live.
 
 import { makeCard } from './cards.js';
-import { createGame, startDuel, setBanner, logLine } from './state.js';
+import { startMatch, setBanner, logLine, winMatch } from './state.js';
 
-export function parseParams(search) {
-  const params = new URLSearchParams(search || '');
-  const seedRaw = Number(params.get('seed'));
-  const seed = Number.isFinite(seedRaw) && params.has('seed') ? seedRaw : 7;
-  const shot = params.get('shot');
-  return { seed, shot: ['title', 'duel', 'win', 'loss'].includes(shot) ? shot : null };
+export function parseQuery(search) {
+  const params = new URLSearchParams(search);
+  const seed = Number(params.get('seed'));
+  return {
+    seed: Number.isFinite(seed) && seed > 0 ? seed : 7,
+    shot: params.get('shot'),
+  };
 }
 
-function setHand(hero, ids) {
-  hero.hand = ids.map((id) => makeCard(id));
+function setHand(keeper, ids) {
+  keeper.hand = ids.map((id) => makeCard(id));
 }
-function setLanes(hero, ids) {
-  hero.lanes = ids.map((id) => (id ? makeCard(id) : null));
+function setBeds(keeper, ids) {
+  keeper.beds = ids.map((id) => (id ? makeCard(id) : null));
 }
 
-// A mid-duel moment: round 3, both heroes hurt, cards in every lane,
-// hands full-ish, and the last clash result still on the banner.
-function stageDuel(state) {
-  startDuel(state);
-  state.round = 3;
-  state.phase = 'player';
-  state.player.life = 14;
-  state.ai.life = 11;
-  state.player.maxEnergy = 5;
-  state.player.energy = 3;
-  state.ai.maxEnergy = 5;
-  state.ai.energy = 1;
-  setLanes(state.player, ['pyrewing', 'mossback', 'reef']);
-  setLanes(state.ai, ['bramble', 'mistral', 'coalback']);
-  setHand(state.player, ['sunmane', 'sprout', 'emberblast', 'puddle', 'tailwind', 'cinderkit']);
-  setHand(state.ai, ['elderwood', 'sunberry', 'cinderkit', 'puddle', 'reef']);
-  state.player.deck = state.player.deck.slice(0, 13);
-  state.player.discard = [makeCard('sprout'), makeCard('mistral')];
-  state.ai.deck = state.ai.deck.slice(0, 12);
-  state.ai.discard = [makeCard('cinderkit'), makeCard('puddle'), makeCard('sunberry')];
-  state.selected = 0;
-  state.lastPlayed = { side: 'player', lane: 0, uid: state.player.lanes[0].uid };
-  state.clashFx = [{ lane: 0, side: 'ai', text: '−4' }];
-  setBanner(state, 'CLASH! Reef Lane: Pyrewing Roc 9 beats Bramble Stag 5 — 4 damage to Captain Brine!', 'clash');
+// Mid-match vs Sister Slow, round 4: you hold Fern/Beetle/Fungus for a
+// Canopy +1, she threatens the Mist Bed, her intent line is live, and
+// your hand shows a rare draft pick (Elder Fern) beside common cards.
+function stageTable(state) {
+  state.matchIndex = 2;
+  state.deckList.push('elderfern', 'shears');
+  state.playerLife = 17;
+  startMatch(state);
+  state.round = 4;
+  state.player.life = 17;
+  state.rival.life = 13;
+  state.player.sap = 4;
+  state.player.maxSap = 6;
+  state.rival.sap = 6;
+  state.rival.maxSap = 6;
+  setBeds(state.player, ['fernfox', 'sporefrog', 'stonescarab']);
+  // Her Mist Bed stands empty and Mist Mother is in her face-up hand,
+  // so the telegraphed intent shows a real counter-decision.
+  setBeds(state.rival, ['canopyowl', null, 'brassbeetle']);
+  setHand(state.player, ['elderfern', 'amberracer', 'rainjar', 'buttoncap', 'shellknight']);
+  setHand(state.rival, ['mistmother', 'amberracer', 'gloomcap', 'sunlens', 'shellknight']);
+  state.player.deck = state.player.deck.slice(0, 9);
+  state.rival.deck = state.rival.deck.slice(0, 8);
+  state.selectedUid = state.player.hand[0].uid;
   state.log = [];
-  logLine(state, 'Dune Lane: Mistral Ray 5 beats Mossback Tortoise 3 — 1 damage to you (Shield −1).');
-  logLine(state, 'Reef Lane: Pyrewing Roc 9 beats Bramble Stag 5 — 4 damage to Captain Brine!');
-  logLine(state, 'Captain Brine plays Coalback Boar (4) in Grove Lane.');
-  logLine(state, 'You play Pyrewing Roc (7) in Reef Lane.');
+  logLine(state, 'You plant Stone Scarab (5) in the Stone Bed.');
+  logLine(state, 'Sun Bed: Canopy Owl 7 beats Fern Fox 6 — 1 damage.');
+  logLine(state, 'Round 4 begins. Your Canopy combo is live.');
+  setBanner(state, 'Round 4 — Canopy +1 live! She will plant Mist Mother: counter it.', 'turn');
 }
 
-function stageOver(state, winner) {
-  stageDuel(state);
-  state.screen = 'over';
+// Victory + draft: the win screen that also proves the drafting loop.
+function stageWin(state) {
+  state.matchIndex = 1;
+  state.deckList.push('elderfern');
+  state.playerLife = 15;
+  startMatch(state);
+  state.rival.life = 0;
+  state.player.life = 15;
+  state.stats.roundsPlayed = 11;
+  state.stats.damageDealt = 34;
+  state.stats.matchesWon = 1; // keeper 1 already beaten; this win makes 2
+  winMatch(state);
+  state.draft = ['beetlequeen', 'shears', 'mistmother'].map((id) => makeCard(id));
+}
+
+function stageLoss(state) {
+  state.matchIndex = 2;
+  state.deckList.push('elderfern', 'shears');
+  state.stats.matchesWon = 2;
+  state.stats.cardsDrafted = 2;
+  state.stats.roundsPlayed = 17;
+  state.stats.damageDealt = 51;
+  startMatch(state);
+  state.player.life = 0;
+  state.rival.life = 6;
+  state.screen = 'loss';
   state.phase = 'over';
-  state.round = 6;
-  state.selected = -1;
-  state.winner = winner;
-  if (winner === 'player') {
-    state.player.life = 9;
-    state.ai.life = 0;
-    setBanner(state, 'Captain Brine strikes his colours!', 'win');
-    logLine(state, 'Grove Lane: Reef Serpent 7 is unopposed — 7 damage to Captain Brine!');
-  } else {
-    state.player.life = 0;
-    state.ai.life = 8;
-    setBanner(state, 'Your banner falls to the tide…', 'lose');
-    logLine(state, 'Dune Lane: Elderwood Giant 8 is unopposed — 8 damage to you!');
-  }
 }
 
-// Build the state for a given shot (or a plain title screen when null).
-export function stagedGame(seed, shot) {
-  const state = createGame(seed);
-  if (shot === 'duel') stageDuel(state);
-  else if (shot === 'win') stageOver(state, 'player');
-  else if (shot === 'loss') stageOver(state, 'ai');
-  // 'title' (and no shot) leaves the fresh title screen.
-  return state;
+export function stageShot(state, shot) {
+  state.shot = shot;
+  if (shot === 'table') stageTable(state);
+  else if (shot === 'win') stageWin(state);
+  else if (shot === 'loss') stageLoss(state);
+  else state.screen = 'title';
+  document.body.classList.add('shot-mode');
 }

@@ -1,4 +1,4 @@
-// main.ts — Ember Tide Duel build entry (Node 22+, standard library only).
+// main.ts — The Terrarium League build entry (Node 22+, standard library only).
 // Copies game/ and screenshots/ beside this file into the output
 // directory and writes dossier.json describing the entry.
 
@@ -22,7 +22,7 @@ try {
   cpSync(join(here, 'game'), join(outDir, 'game'), { recursive: true });
   cpSync(join(here, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
   writeFileSync(join(outDir, 'dossier.json'), dossier);
-  console.log(`Ember Tide Duel: wrote dossier.json (${dossier.length} bytes) to ${outDir}`);
+  console.log(`The Terrarium League: wrote dossier.json (${dossier.length} bytes) to ${outDir}`);
 } catch (err) {
   if (err instanceof DossierError) {
     console.error(err.message);

@@ -1,24 +1,32 @@
-// state.js — pure game logic for Ember Tide Duel (no DOM in here, so the
-// clash/AI rules can be simulated headlessly in Node).
+// state.js — pure rules for The Terrarium League (no DOM in here).
 //
-// Flow of one round:
-//   1. Round starts: both heroes refill Sun-drop energy and draw 1.
-//   2. Player plays creatures into the 3 lanes / casts spells, then End Turn.
-//   3. Captain Brine (AI) plays from his face-up hand.
-//   4. CLASH: every lane compares power. Element advantage +2, Harmony +1
-//      (2+ of your lanes share an element), Surge +1 when behind on life.
-//      The winner deals the difference to the rival hero and STAYS in the
-//      lane; the loser is discarded. A tie discards both. An unopposed
-//      creature deals its full power. Shield shaves 1 off hero damage.
-//   5. Next round, until a hero reaches 0 life.
+// A run is a ladder of five matches. Your life and your deck carry over;
+// winning a match earns a draft pick (or a heal). Inside a match:
+//   1. Each round both keepers refill Sap (3, 4, 5 … up to 7) and draw 1.
+//   2. You play creatures into the three beds / cast tools, may Compost
+//      once (discard a card for +1 Sap), then end your turn.
+//   3. The rival plays from a face-up hand; its next move is telegraphed.
+//   4. CLASH: each bed compares power. Bed bonus, Swarm, Rooted growth
+//      and the Canopy/Colony combos all count. The winner stays and
+//      deals the difference to the rival hero; the loser is discarded.
+//      Venom wins ties and drags its killer down; Guard softens a loss;
+//      Spore draws on the way out; an unopposed card hits for full power.
+//   5. First hero to 0 life loses the match.
 
-import { buildDeck, beats } from './cards.js';
+import { STARTER_DECK, buildDeckFromIds, draftChoices, makeCard, shuffle } from './cards.js';
+import { rivalAt } from './rivals.js';
 
-export const LANE_NAMES = ['Reef Lane', 'Dune Lane', 'Grove Lane'];
-export const START_LIFE = 20;
-export const MAX_HAND = 7;
+export const BEDS = [
+  { id: 'sun', name: 'Sun Bed', icon: '☀️', favors: { fern: 2 }, text: 'Fern ▲ +2' },
+  { id: 'mist', name: 'Mist Bed', icon: '💧', favors: { snail: 1, fungus: 1 }, text: 'Snail ■ / Fungus ◆ +1' },
+  { id: 'stone', name: 'Stone Bed', icon: '🪨', favors: { beetle: 2 }, text: 'Beetle ● +2' },
+];
 
-// Small deterministic PRNG so ?seed=N replays the same shuffle.
+export const PLAYER_MAX_LIFE = 32;
+export const MAX_HAND = 6;
+export const DRAFT_HEAL = 9;
+
+// Small deterministic PRNG so ?seed=N replays the same run.
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function next() {
@@ -29,323 +37,372 @@ export function mulberry32(seed) {
   };
 }
 
-export function energyForRound(round) {
-  return Math.min(3 + round - 1, 8);
+export function sapForRound(round) {
+  return Math.min(2 + round, 7);
 }
 
-function makeHero(name, deck) {
+function makeKeeper(name, glyph, life, deck) {
   return {
-    name,
-    life: START_LIFE,
-    maxLife: START_LIFE,
-    energy: 0,
-    maxEnergy: 0,
-    hand: [],
-    deck,
-    discard: [],
-    lanes: [null, null, null],
+    name, glyph, life, maxLife: life,
+    sap: 0, maxSap: 0, hand: [], deck, discard: [],
+    beds: [null, null, null],
   };
 }
 
-export function createGame(seed = 7) {
+export function createRun(seed = 7) {
   const rng = mulberry32(seed);
-  const state = {
-    seed,
-    rng,
-    screen: 'title', // 'title' | 'duel' | 'over'
-    phase: 'player', // 'player' | 'ai' | 'clash' | 'over'
+  return {
+    seed, rng,
+    screen: 'title', // title | match | draft | champion | loss
+    phase: 'player', // player | rival | clash | over
+    matchIndex: 0,
     round: 1,
-    player: makeHero('You', buildDeck(rng)),
-    ai: makeHero('Captain Brine', buildDeck(rng)),
-    selected: -1, // index into player.hand, -1 = none
+    deckList: [...STARTER_DECK], // your collection; the draft grows it
+    playerLife: PLAYER_MAX_LIFE,
+    player: makeKeeper('You', '🧑‍🌾', PLAYER_MAX_LIFE, []),
+    rival: makeKeeper('—', '🌱', 16, []),
+    rivalDef: rivalAt(0),
+    selectedUid: null,
+    compostArmed: false,
+    compostUsed: false,
     banner: '',
     bannerKind: '',
     log: [],
-    lastPlayed: null, // {side, lane, uid} for the slide-in animation
-    clashFx: [], // [{lane, text, side}] damage pops from the last clash
-    winner: null, // 'player' | 'ai'
+    draft: [],
+    lastPlayed: null, // {side, bed, uid} for the slide-in animation
+    clashFx: [], // [{bed, text, side}] damage pops from the last clash
+    stats: { matchesWon: 0, roundsPlayed: 0, cardsDrafted: 0, damageDealt: 0 },
+    muted: false,
+    shot: null,
   };
-  for (let i = 0; i < 5; i++) {
-    drawCard(state, 'player', true);
-    drawCard(state, 'ai', true);
-  }
-  return state;
 }
 
-export function heroOf(state, side) {
-  return side === 'player' ? state.player : state.ai;
+export function keeperOf(state, side) {
+  return side === 'player' ? state.player : state.rival;
 }
-export function rivalOf(side) {
-  return side === 'player' ? 'ai' : 'player';
+export function foeOf(side) {
+  return side === 'player' ? 'rival' : 'player';
 }
-
 export function logLine(state, text) {
   state.log.unshift(text);
-  state.log = state.log.slice(0, 7);
+  state.log = state.log.slice(0, 6);
 }
-
 export function setBanner(state, text, kind = '') {
   state.banner = text;
   state.bannerKind = kind;
 }
 
 export function drawCard(state, side, silent = false) {
-  const hero = heroOf(state, side);
-  if (hero.hand.length >= MAX_HAND) return null;
-  if (hero.deck.length === 0) {
-    if (hero.discard.length === 0) return null;
-    hero.deck = hero.discard;
-    hero.discard = [];
-    for (let i = hero.deck.length - 1; i > 0; i--) {
-      const j = Math.floor(state.rng() * (i + 1));
-      [hero.deck[i], hero.deck[j]] = [hero.deck[j], hero.deck[i]];
-    }
-    if (!silent) logLine(state, `${hero.name} shuffles the discard back into the deck.`);
+  const keeper = keeperOf(state, side);
+  if (keeper.hand.length >= MAX_HAND) return null;
+  if (keeper.deck.length === 0) {
+    if (keeper.discard.length === 0) return null;
+    keeper.deck = shuffle(keeper.discard, state.rng);
+    keeper.discard = [];
+    if (!silent) logLine(state, `${keeper.name} shuffles the compost heap back in.`);
   }
-  const card = hero.deck.pop();
-  hero.hand.push(card);
+  const card = keeper.deck.pop();
+  keeper.hand.push(card);
   return card;
 }
 
-export function startDuel(state) {
-  state.screen = 'duel';
+export function startMatch(state) {
+  const def = rivalAt(state.matchIndex);
+  state.rivalDef = def;
+  state.player = makeKeeper('You', '🧑‍🌾', state.playerLife,
+    buildDeckFromIds(state.deckList, state.rng));
+  state.player.maxLife = PLAYER_MAX_LIFE;
+  state.rival = makeKeeper(def.name, def.glyph, def.life,
+    buildDeckFromIds(def.deck, state.rng));
+  state.screen = 'match';
   state.phase = 'player';
   state.round = 1;
-  beginRound(state, true);
-  setBanner(state, 'Round 1 — your move! Pick a card, then a lane.', 'turn');
-  logLine(state, 'The duel begins. Both heroes at 20 life.');
-}
-
-// Refill energy for both heroes and (except round 1) draw 1 each.
-export function beginRound(state, first = false) {
-  for (const side of ['player', 'ai']) {
-    const hero = heroOf(state, side);
-    hero.maxEnergy = energyForRound(state.round);
-    hero.energy = hero.maxEnergy;
-    if (!first) drawCard(state, side);
-  }
-  state.selected = -1;
+  state.selectedUid = null;
+  state.compostArmed = false;
+  state.log = [];
   state.clashFx = [];
-}
-
-// How many of this side's lanes hold each element (for Harmony).
-export function elementCounts(state, side) {
-  const counts = { ember: 0, grove: 0, tide: 0 };
-  for (const card of heroOf(state, side).lanes) {
-    if (card) counts[card.element] += 1;
+  for (let i = 0; i < 5; i++) {
+    drawCard(state, 'player', true);
+    drawCard(state, 'rival', true);
   }
-  return counts;
+  beginRound(state, true);
+  setBanner(state, `Match ${state.matchIndex + 1} vs ${def.name} — your move!`, 'turn');
+  logLine(state, `${def.name}, ${def.title}. ${def.ruleText}`);
 }
 
-// Effective clash power of the card in a lane, with every bonus broken out
-// so the table can show exactly where the number came from.
-export function lanePower(state, side, lane) {
-  const hero = heroOf(state, side);
-  const rival = heroOf(state, rivalOf(side));
-  const card = hero.lanes[lane];
+export function beginRound(state, first = false) {
+  for (const side of ['player', 'rival']) {
+    const keeper = keeperOf(state, side);
+    keeper.maxSap = sapForRound(state.round)
+      + (side === 'rival' ? state.rivalDef.sapBonus : 0);
+    keeper.sap = keeper.maxSap;
+    if (!first) drawCard(state, side);
+    // Rooted cards that survived the clash grow.
+    for (const card of keeper.beds) {
+      if (card && card.keyword === 'rooted' && !first) card.growth += 1;
+    }
+  }
+  state.selectedUid = null;
+  state.compostArmed = false;
+  state.compostUsed = false;
+  state.clashFx = [];
+  state.lastPlayed = null;
+}
+
+// Canopy / Colony: the two ways three beds combine. Returns
+// {name, bonus} or null. All three beds must be filled.
+export function comboOf(beds) {
+  const cards = beds.filter(Boolean);
+  if (cards.length < 3) return null;
+  const suits = cards.map((c) => c.suit);
+  if (suits.every((s) => s === suits[0])) return { name: 'Colony', bonus: 2 };
+  if (new Set(suits).size === 3) return { name: 'Canopy', bonus: 1 };
+  return null;
+}
+
+// Effective power of the card in a bed, with every bonus broken out so
+// the table can print exactly where the number came from. `beds` may be
+// a hypothetical row (the AI plans with it without touching the state).
+export function bedPower(state, side, bedIndex, beds = null) {
+  const row = beds || keeperOf(state, side).beds;
+  const card = row[bedIndex];
   if (!card) return null;
-  const foe = rival.lanes[lane];
   const parts = [{ label: 'base', value: card.power }];
-  if (foe && beats(card.element, foe.element)) {
-    parts.push({ label: 'element +2', value: 2 });
+  if (card.growth) parts.push({ label: `grown +${card.growth}`, value: card.growth });
+  const bedBonus = BEDS[bedIndex].favors[card.suit] || 0;
+  if (bedBonus) parts.push({ label: `bed +${bedBonus}`, value: bedBonus });
+  if (card.keyword === 'swarm') {
+    const allies = row.filter((c, i) => c && i !== bedIndex && c.suit === card.suit).length;
+    if (allies) parts.push({ label: `Swarm +${allies}`, value: allies });
   }
-  if (elementCounts(state, side)[card.element] >= 2) {
-    parts.push({ label: 'Harmony +1', value: 1 });
-  }
-  if (card.ability === 'surge' && hero.life < rival.life) {
-    parts.push({ label: 'Surge +1', value: 1 });
+  const combo = comboOf(row);
+  if (combo) parts.push({ label: `${combo.name} +${combo.bonus}`, value: combo.bonus });
+  if (side === 'rival' && state.rivalDef.ruleId === 'mistSnail'
+    && card.suit === 'snail' && bedIndex === 1) {
+    parts.push({ label: 'rule +1', value: 1 });
   }
   const total = parts.reduce((sum, p) => sum + p.value, 0);
   return { card, total, parts };
 }
 
-export function canAfford(state, side, card) {
-  return heroOf(state, side).energy >= card.cost;
+export function hasKeyword(state, side, card, keyword) {
+  if (!card) return false;
+  if (card.keyword === keyword) return true;
+  // Baron Bram's house rule: all his Beetles have Guard.
+  return side === 'rival' && keyword === 'guard'
+    && state.rivalDef.ruleId === 'stoneGuard' && card.suit === 'beetle';
 }
 
-// Play a creature from hand into an empty lane. Returns an error string
-// or null on success.
-export function playCreature(state, side, handIndex, lane) {
-  const hero = heroOf(state, side);
-  const card = hero.hand[handIndex];
+function takeFromHand(keeper, uid) {
+  const index = keeper.hand.findIndex((c) => c.uid === uid);
+  if (index < 0) return null;
+  return keeper.hand.splice(index, 1)[0];
+}
+
+// Play a creature from hand into an empty bed. Error string or null.
+export function playCreature(state, side, uid, bedIndex) {
+  const keeper = keeperOf(state, side);
+  const card = keeper.hand.find((c) => c.uid === uid);
   if (!card) return 'No such card.';
-  if (card.kind !== 'creature') return 'Spells resolve at once — just click them.';
-  if (hero.lanes[lane]) return `${LANE_NAMES[lane]} is already held.`;
-  if (!canAfford(state, side, card)) return `Needs ${card.cost} ☀ — not enough Sun drops.`;
-  hero.energy -= card.cost;
-  hero.hand.splice(handIndex, 1);
-  hero.lanes[lane] = card;
-  state.lastPlayed = { side, lane, uid: card.uid };
-  logLine(state, `${hero.name} plays ${card.name} (${card.power}) in ${LANE_NAMES[lane]}.`);
-  if (card.ability === 'bloom') {
-    hero.life = Math.min(hero.maxLife, hero.life + 1);
-    logLine(state, `Bloom: ${hero.name} heals 1 (life ${hero.life}).`);
+  if (card.kind !== 'creature') return 'Tools resolve at once — just click them.';
+  if (keeper.beds[bedIndex]) return `${BEDS[bedIndex].name} is already planted.`;
+  if (keeper.sap < card.cost) return `Needs ${card.cost} Sap — compost a card or end the turn.`;
+  keeper.sap -= card.cost;
+  takeFromHand(keeper, uid);
+  keeper.beds[bedIndex] = card;
+  state.lastPlayed = { side, bed: bedIndex, uid: card.uid };
+  logLine(state, `${keeper.name} plants ${card.name} (${card.power}) in the ${BEDS[bedIndex].name}.`);
+  if (card.keyword === 'bloom') {
+    keeper.life = Math.min(keeper.maxLife, keeper.life + 2);
+    logLine(state, `Bloom: ${keeper.name} heals 2 (life ${keeper.life}).`);
   }
-  if (side === 'player') state.selected = -1;
+  if (side === 'player') state.selectedUid = null;
   return null;
 }
 
-// Cast a spell from hand; it resolves immediately.
-export function castSpell(state, side, handIndex) {
-  const hero = heroOf(state, side);
-  const rival = heroOf(state, rivalOf(side));
-  const card = hero.hand[handIndex];
+// Cast a tool. Pruning Shears needs a target bed on the foe's side;
+// the others resolve immediately. Error string or null.
+export function castTool(state, side, uid, targetBed = null) {
+  const keeper = keeperOf(state, side);
+  const foe = keeperOf(state, foeOf(side));
+  const card = keeper.hand.find((c) => c.uid === uid);
   if (!card) return 'No such card.';
-  if (card.kind !== 'spell') return 'Creatures go into a lane.';
-  if (!canAfford(state, side, card)) return `Needs ${card.cost} ☀ — not enough Sun drops.`;
-  hero.energy -= card.cost;
-  hero.hand.splice(handIndex, 1);
-  hero.discard.push(card);
-  let detail = '';
-  if (card.spell === 'heal') {
-    const before = hero.life;
-    hero.life = Math.min(hero.maxLife, hero.life + card.amount);
-    detail = `${hero.name} heals ${hero.life - before} (life ${hero.life}).`;
-  } else if (card.spell === 'draw') {
-    let drew = 0;
-    for (let i = 0; i < card.amount; i++) if (drawCard(state, side)) drew++;
-    detail = `${hero.name} draws ${drew} card${drew === 1 ? '' : 's'}.`;
-  } else if (card.spell === 'blast') {
-    rival.life -= card.amount;
-    detail = `${rival.name} takes ${card.amount} damage (life ${Math.max(rival.life, 0)}).`;
+  if (card.kind !== 'tool') return 'Creatures go into a bed.';
+  if (keeper.sap < card.cost) return `Needs ${card.cost} Sap.`;
+  if (card.tool === 'prune' && (targetBed === null || !foe.beds[targetBed])) {
+    return 'Pick a rival card in a bed to prune.';
   }
-  logLine(state, `${hero.name} casts ${card.name}. ${detail}`);
-  setBanner(state, `${card.name}! ${detail}`, 'spell');
-  if (side === 'player') state.selected = -1;
-  checkWin(state);
+  keeper.sap -= card.cost;
+  takeFromHand(keeper, uid);
+  keeper.discard.push(card);
+  if (card.tool === 'heal') {
+    keeper.life = Math.min(keeper.maxLife, keeper.life + card.amount);
+    logLine(state, `${keeper.name} pours the Rain Jar: heal ${card.amount} (life ${keeper.life}).`);
+  } else if (card.tool === 'draw') {
+    for (let i = 0; i < card.amount; i++) drawCard(state, side, true);
+    logLine(state, `${keeper.name} raises the Sun Lens and draws ${card.amount}.`);
+  } else if (card.tool === 'prune') {
+    const pruned = foe.beds[targetBed];
+    foe.beds[targetBed] = null;
+    foe.discard.push(pruned);
+    logLine(state, `${keeper.name} prunes ${pruned.name} out of the ${BEDS[targetBed].name}!`);
+  } else if (card.tool === 'grow') {
+    for (const ally of keeper.beds) if (ally) ally.growth += card.amount;
+    logLine(state, `${keeper.name} waters the beds: every ally +${card.amount} power.`);
+  }
+  if (side === 'player') state.selectedUid = null;
   return null;
 }
 
-export function checkWin(state) {
-  if (state.screen === 'over') return true;
-  const p = state.player.life;
-  const a = state.ai.life;
-  if (p > 0 && a > 0) return false;
-  state.screen = 'over';
-  state.phase = 'over';
-  // If both fell in the same clash, the healthier (less negative) hero wins;
-  // a dead tie goes to the player who just acted — here, the player.
-  state.winner = a <= 0 && p > a ? 'player' : p <= 0 && a > p ? 'ai' : 'player';
-  if (p <= 0 && a <= 0 && p === a) state.winner = 'player';
-  setBanner(
-    state,
-    state.winner === 'player' ? 'Captain Brine strikes his colours!' : 'Your banner falls to the tide…',
-    state.winner === 'player' ? 'win' : 'lose',
-  );
-  return true;
+// Compost: once per round, discard a hand card to gain 1 Sap. The
+// resource decision that lets a big card land a round early.
+export function compostCard(state, uid) {
+  if (state.compostUsed) return 'Already composted this round.';
+  const card = takeFromHand(state.player, uid);
+  if (!card) return 'No such card.';
+  state.player.discard.push(card);
+  state.player.sap += 1;
+  state.compostUsed = true;
+  state.compostArmed = false;
+  state.selectedUid = null;
+  logLine(state, `You compost ${card.name} for +1 Sap.`);
+  return null;
 }
 
-// Resolve all three lanes. Returns the list of clash events for banners,
-// damage pops and the log. Winners stay in their lane; losers are discarded.
+function discardFromBed(state, side, bedIndex, sporeDraws) {
+  const keeper = keeperOf(state, side);
+  const card = keeper.beds[bedIndex];
+  if (!card) return;
+  keeper.beds[bedIndex] = null;
+  keeper.discard.push(card);
+  if (hasKeyword(state, side, card, 'spore')) {
+    const twinBonus = side === 'rival' && state.rivalDef.ruleId === 'twinSpore';
+    sporeDraws.push({ side, count: twinBonus ? 2 : 1, name: card.name });
+  }
+}
+
+// Resolve all three beds. Returns a summary for the banner:
+// {playerDamage, rivalDamage, lines[]}. Mutates life/beds/discards.
 export function resolveClash(state) {
-  const events = [];
-  state.clashFx = [];
-  for (let lane = 0; lane < 3; lane++) {
-    const p = lanePower(state, 'player', lane);
-    const a = lanePower(state, 'ai', lane);
-    if (!p && !a) continue;
-    const laneName = LANE_NAMES[lane];
-    if (p && !a) {
-      state.ai.life -= p.total;
-      events.push({ lane, text: `${laneName}: ${p.card.name} is unopposed — ${p.total} damage to Captain Brine!` });
-      state.clashFx.push({ lane, side: 'ai', text: `−${p.total}` });
-    } else if (a && !p) {
-      state.player.life -= a.total;
-      events.push({ lane, text: `${laneName}: ${a.card.name} is unopposed — ${a.total} damage to you!` });
-      state.clashFx.push({ lane, side: 'player', text: `−${a.total}` });
-    } else if (p.total === a.total) {
-      state.player.discard.push(p.card);
-      state.ai.discard.push(a.card);
-      state.player.lanes[lane] = null;
-      state.ai.lanes[lane] = null;
-      events.push({ lane, text: `${laneName}: ${p.card.name} ${p.total} vs ${a.card.name} ${a.total} — a tie, both are swept away!` });
-      state.clashFx.push({ lane, side: 'both', text: 'TIE' });
-    } else {
-      const playerWins = p.total > a.total;
-      const win = playerWins ? p : a;
-      const lose = playerWins ? a : p;
-      const winSide = playerWins ? 'player' : 'ai';
-      const loseSide = rivalOf(winSide);
-      let damage = win.total - lose.total;
-      let shieldNote = '';
-      if (lose.card.ability === 'shield' && damage > 0) {
-        damage -= 1;
-        shieldNote = ` (Shield −1)`;
+  const fx = [];
+  const sporeDraws = [];
+  let playerDamage = 0;
+  let rivalDamage = 0;
+  const lines = [];
+
+  for (let bed = 0; bed < 3; bed++) {
+    const mine = bedPower(state, 'player', bed);
+    const theirs = bedPower(state, 'rival', bed);
+    if (!mine && !theirs) continue;
+    if (mine && !theirs) {
+      rivalDamage += mine.total;
+      fx.push({ bed, side: 'rival', text: `-${mine.total}` });
+      lines.push(`${BEDS[bed].name}: ${mine.card.name} strikes unopposed for ${mine.total}.`);
+      continue;
+    }
+    if (theirs && !mine) {
+      playerDamage += theirs.total;
+      fx.push({ bed, side: 'player', text: `-${theirs.total}` });
+      lines.push(`${BEDS[bed].name}: ${theirs.card.name} strikes unopposed for ${theirs.total}.`);
+      continue;
+    }
+    const diff = mine.total - theirs.total;
+    if (diff === 0) {
+      const myVenom = hasKeyword(state, 'player', mine.card, 'venom');
+      const theirVenom = hasKeyword(state, 'rival', theirs.card, 'venom');
+      if (myVenom && !theirVenom) {
+        rivalDamage += 1;
+        fx.push({ bed, side: 'rival', text: '-1' });
+        lines.push(`${BEDS[bed].name}: ${mine.card.name}’s venom wins the tie.`);
+        discardFromBed(state, 'rival', bed, sporeDraws);
+      } else if (theirVenom && !myVenom) {
+        playerDamage += 1;
+        fx.push({ bed, side: 'player', text: '-1' });
+        lines.push(`${BEDS[bed].name}: ${theirs.card.name}’s venom wins the tie.`);
+        discardFromBed(state, 'player', bed, sporeDraws);
+      } else {
+        lines.push(`${BEDS[bed].name}: ${mine.card.name} and ${theirs.card.name} cancel out.`);
+        discardFromBed(state, 'player', bed, sporeDraws);
+        discardFromBed(state, 'rival', bed, sporeDraws);
       }
-      heroOf(state, loseSide).life -= damage;
-      heroOf(state, loseSide).discard.push(lose.card);
-      heroOf(state, loseSide).lanes[lane] = null;
-      events.push({
-        lane,
-        text: `${laneName}: ${win.card.name} ${win.total} beats ${lose.card.name} ${lose.total} — ${damage} damage to ${heroOf(state, loseSide).name}${shieldNote}!`,
-      });
-      state.clashFx.push({ lane, side: loseSide, text: `−${damage}` });
+      continue;
+    }
+    const winnerSide = diff > 0 ? 'player' : 'rival';
+    const loserSide = foeOf(winnerSide);
+    const winner = diff > 0 ? mine : theirs;
+    const loser = diff > 0 ? theirs : mine;
+    let damage = Math.abs(diff);
+    if (hasKeyword(state, loserSide, loser.card, 'guard')) {
+      damage = Math.max(0, damage - 2);
+      lines.push(`${loser.card.name}’s Guard softens the blow.`);
+    }
+    if (winnerSide === 'player') rivalDamage += damage;
+    else playerDamage += damage;
+    fx.push({ bed, side: loserSide, text: `-${damage}` });
+    lines.push(`${BEDS[bed].name}: ${winner.card.name} ${winner.total} beats ${loser.card.name} ${loser.total} — ${damage} damage.`);
+    const loserVenom = hasKeyword(state, loserSide, loser.card, 'venom');
+    discardFromBed(state, loserSide, bed, sporeDraws);
+    if (loserVenom) {
+      lines.push(`${loser.card.name}’s venom drags ${winner.card.name} down too!`);
+      discardFromBed(state, winnerSide, bed, sporeDraws);
     }
   }
-  for (const e of events) logLine(state, e.text);
-  return events;
+
+  state.rival.life -= rivalDamage;
+  state.player.life -= playerDamage;
+  state.stats.damageDealt += rivalDamage;
+  state.stats.roundsPlayed += 1;
+  state.clashFx = fx;
+  for (const line of lines.slice().reverse()) logLine(state, line);
+  for (const spore of sporeDraws) {
+    for (let i = 0; i < spore.count; i++) drawCard(state, spore.side, true);
+    logLine(state, `Spore: ${spore.name} seeds ${spore.count} new card${spore.count > 1 ? 's' : ''}.`);
+  }
+  return { playerDamage, rivalDamage, lines };
 }
 
-// --- Captain Brine's brain -------------------------------------------------
-// Readable heuristics: score every affordable play, take the best, repeat.
-// He favours lanes he wins (especially with element advantage), loves an
-// unopposed lane, heals when hurt, blasts when you are low, and early on
-// he sometimes holds a big creature back for a richer round.
-export function aiChoosePlay(state) {
-  const ai = state.ai;
-  const player = state.player;
-  let best = null;
-
-  const consider = (score, action) => {
-    // A whisper of seeded randomness breaks ties differently each seed.
-    const jitter = state.rng() * 0.35;
-    if (!best || score + jitter > best.score) best = { score: score + jitter, action };
-  };
-
-  ai.hand.forEach((card, handIndex) => {
-    if (card.cost > ai.energy) return;
-    if (card.kind === 'spell') {
-      if (card.spell === 'heal') {
-        if (ai.life <= 13) consider(6 + (13 - ai.life) * 0.4, { type: 'spell', handIndex });
-      } else if (card.spell === 'blast') {
-        if (player.life <= 7) consider(9, { type: 'spell', handIndex });
-        else if (ai.energy >= card.cost + 2) consider(2.2, { type: 'spell', handIndex });
-      } else if (card.spell === 'draw') {
-        if (ai.hand.length <= 4) consider(3.4, { type: 'spell', handIndex });
-      }
-      return;
-    }
-    // Hold the giants back in the opening rounds — save Sun drops.
-    if (state.round <= 2 && card.cost >= 5 && ai.energy < card.cost + 2) return;
-    for (let lane = 0; lane < 3; lane++) {
-      if (ai.lanes[lane]) continue;
-      const foe = player.lanes[lane];
-      let score = card.power * 0.9 - card.cost * 0.35;
-      if (!foe) {
-        score += 3.2; // unopposed: full power to the hero
-      } else {
-        const mine = card.power + (beats(card.element, foe.element) ? 2 : 0)
-          + (card.ability === 'surge' && ai.life < player.life ? 1 : 0);
-        const theirs = foe.power + (beats(foe.element, card.element) ? 2 : 0);
-        if (mine > theirs) score += 3 + (mine - theirs) * 0.8;
-        else if (mine === theirs) score += 0.4;
-        else score -= 2.6; // feeding a lane he loses is usually wrong
-      }
-      // Harmony: matching an element he already holds is worth a point.
-      if (elementCounts(state, 'ai')[card.element] >= 1) score += 0.9;
-      if (card.ability === 'bloom' && ai.life < ai.maxLife) score += 0.5;
-      if (card.ability === 'shield') score += 0.4;
-      consider(score, { type: 'creature', handIndex, lane });
-    }
-  });
-
-  if (!best || best.score < 1.1) return null; // pass: keep the cards
-  return best.action;
+// After a clash: 'player' | 'rival' | null (match continues).
+export function matchWinner(state) {
+  if (state.rival.life <= 0 && state.player.life <= 0) {
+    return state.player.life >= state.rival.life ? 'player' : 'rival';
+  }
+  if (state.rival.life <= 0) return 'player';
+  if (state.player.life <= 0) return 'rival';
+  return null;
 }
 
-// Apply one AI action (chosen by aiChoosePlay). Returns true if it acted.
-export function aiApplyPlay(state, action) {
-  if (!action) return false;
-  if (action.type === 'spell') return castSpell(state, 'ai', action.handIndex) === null;
-  return playCreature(state, 'ai', action.handIndex, action.lane) === null;
+// Win a match: carry life over, then draft 1 of 3 — or heal instead.
+// Returns 'champion' after the fifth keeper, else 'draft'.
+export function winMatch(state) {
+  state.stats.matchesWon += 1;
+  // A breather between keepers: +4 life before the draft choice.
+  state.playerLife = Math.min(PLAYER_MAX_LIFE, Math.max(1, state.player.life) + 4);
+  if (state.matchIndex >= 4) {
+    state.screen = 'champion';
+    state.phase = 'over';
+    return 'champion';
+  }
+  state.draft = draftChoices(state.rng, state.matchIndex);
+  state.screen = 'draft';
+  state.phase = 'over';
+  return 'draft';
+}
+
+export function applyDraftPick(state, cardId) {
+  state.deckList.push(cardId);
+  state.stats.cardsDrafted += 1;
+  logLine(state, `Drafted ${makeCard(cardId).name} into your deck.`);
+  state.matchIndex += 1;
+  startMatch(state);
+}
+
+export function applyDraftHeal(state) {
+  state.playerLife = Math.min(PLAYER_MAX_LIFE, state.playerLife + DRAFT_HEAL);
+  state.matchIndex += 1;
+  startMatch(state);
+}
+
+export function loseRun(state) {
+  state.screen = 'loss';
+  state.phase = 'over';
 }
