@@ -8,6 +8,7 @@ import { SUITS, cardText, rarityLabel, makeCard } from './cards.js';
 import { BEDS, bedPower, comboOf, DRAFT_HEAL } from './state.js';
 import { ladderStatus, rivalAt } from './rivals.js';
 import { rivalIntentText } from './ai.js';
+import { SEASONS, seasonForRound, nextSeason, compostYield, roundsUntilFrost } from './seasons.js';
 
 function sapPips(keeper) {
   let pips = '';
@@ -47,7 +48,7 @@ export function cardHTML(card, options = {}) {
       ${size === 'draft' ? `<span class="rarity">${rarityLabel(card)}</span>` : ''}</div>
     <div class="card-art"><span class="shape-bg">${suit.shape}</span><span class="glyph">${card.glyph}</span></div>
     <div class="card-name">${card.name}</div>
-    <div class="card-text">${cardText(card)}</div>
+    ${size === 'bed' ? '' : `<div class="card-text">${cardText(card)}</div>`}
     ${breakdown}${powerBadge}</div>`;
 }
 
@@ -88,6 +89,20 @@ function ladderPips(state) {
     `<span class="ladder-pip ${r.status}" title="${r.name}">${r.glyph}</span>`).join('');
 }
 
+// The Season Wheel panel: four chips, the current season lit, the
+// next one named — the forecast a player plans planting around.
+function seasonBox(state) {
+  const now = seasonForRound(state.round);
+  const next = nextSeason(state.round);
+  const chips = SEASONS.map((s) =>
+    `<span class="season-chip${s.id === now.id ? ' now' : ''}${s.id === 'frost' ? ' frost-chip' : ''}">${s.icon} ${s.chip}</span>`).join('<span class="season-arrow">→</span>');
+  return `<div class="rail-box season-box${now.id === 'frost' ? ' is-frost' : ''}">
+    <h3>🎡 Season wheel · Round ${state.round}</h3>
+    <div class="season-chips">${chips}</div>
+    <p class="season-now"><b>${now.icon} ${now.name}:</b> ${now.text}.</p>
+    <p class="season-next">Next: ${next.icon} ${next.name} — ${next.short}.${roundsUntilFrost(state.round) > 0 ? ` ❄️ Frost in ${roundsUntilFrost(state.round)} round${roundsUntilFrost(state.round) > 1 ? 's' : ''} — root something.` : ''}</p></div>`;
+}
+
 function comboBox(state) {
   const mine = comboOf(state.player.beds);
   const theirs = comboOf(state.rival.beds);
@@ -96,7 +111,7 @@ function comboBox(state) {
     : `<div class="combo-off">${label}: no combo yet</div>`;
   return `<div class="rail-box combo-box"><h3>Combos</h3>
     ${line('You', mine)}${line(state.rival.name, theirs)}
-    <p>Canopy: 3 different suits = all +1.<br>Colony: 3 of one suit = all +2.</p></div>`;
+    <p>Canopy 3 suits = all +1 · Colony 3 alike = all +2.</p></div>`;
 }
 
 function matchHTML(state) {
@@ -114,16 +129,20 @@ function matchHTML(state) {
     const theirs = bedPower(state, 'rival', i);
     const versus = mine || theirs
       ? `<b class="vs">${theirs ? theirs.total : '–'} vs ${mine ? mine.total : '–'}</b>` : '';
+    const season = seasonForRound(state.round);
+    const seasonTag = season.id === 'frost'
+      ? ' <b class="frost-tag">❄ −1</b>'
+      : season.bed === i ? ` <b class="season-tag">${season.icon} +1</b>` : '';
     return `<div class="bed-col">${bedSlot(state, 'rival', i)}
-      <div class="bed-strip">${bed.icon} ${bed.name} · ${bed.text} ${versus}</div>
+      <div class="bed-strip">${bed.icon} ${bed.name} · ${bed.text}${seasonTag} ${versus}</div>
       ${bedSlot(state, 'player', i)}</div>`;
   }).join('');
-  const log = state.log.map((line) => `<li>${line}</li>`).join('');
+  const log = state.log.slice(0, 2).map((line) => `<li>${line}</li>`).join('');
   const turnLabel = state.phase === 'player' ? 'Your move'
     : state.phase === 'rival' ? `${state.rival.name} is planting…` : 'Clash!';
-  return `<div class="screen match">
+  return `<div class="screen match${seasonForRound(state.round).id === 'frost' ? ' frost-match' : ''}">
     <header class="topbar">
-      <div class="logo">🌿 The Terrarium League</div>
+      <div class="logo">🌿 The Terrarium League: First Frost ❄️</div>
       <div class="ladder">${ladderPips(state)}</div>
       <div class="topbar-right">Match ${state.matchIndex + 1} of 5 · Round ${state.round}
         <button class="small-btn" data-action="mute">${state.muted ? '🔇' : '🔊'}</button></div>
@@ -145,15 +164,16 @@ function matchHTML(state) {
         <div class="rail-box intent-box"><h3>👁 Rival intent</h3>
           <p>${rivalIntentText(state)}</p>
           <p class="house-rule">${state.rivalDef.ruleText}</p></div>
+        ${seasonBox(state)}
         ${comboBox(state)}
         <div class="rail-box log-box"><h3>Glasshouse log</h3><ul>${log}</ul></div>
         <div class="rail-actions">
           <button class="compost-btn${state.compostArmed ? ' armed' : ''}" data-action="compost"
             ${state.phase !== 'player' || state.compostUsed ? 'disabled' : ''}>
-            ♻️ Compost${state.compostUsed ? ' (used)' : ': discard → +1 Sap'}</button>
+            ♻️ Compost${state.compostUsed ? ' (used)' : `: discard → +${compostYield(state.round)} Sap`}</button>
           <button class="end-turn-btn" data-action="end-turn"
             ${state.phase !== 'player' ? 'disabled' : ''}>${turnLabel} ⏎</button>
-          <p class="keys-hint">Keys: 1–6 pick card · Q/W/E plant in Sun/Mist/Stone · Enter end turn · C compost · M mute</p>
+          <p class="keys-hint">Keys: 1–6 pick · Q/W/E plant Sun/Mist/Stone · Enter end · C compost · M mute</p>
         </div>
       </aside>
     </div></div>`;
@@ -169,19 +189,24 @@ function titleHTML(state) {
   const ladder = ladderStatus(0, 'title').map((r, i) =>
     `<div class="ladder-row"><span class="ladder-glyph">${r.glyph}</span>
       <div><b>${i + 1}. ${r.name}</b><span>${r.title} · ♥ ${r.life}</span></div></div>`).join('');
-  const samples = ['elderfern', 'beetlequeen', 'mistmother', 'twinwitch']
+  const samples = ['snowdrop', 'beetlequeen', 'hibernatingsnail', 'frostcap']
     .map((id) => cardHTML(makeCard(id), { size: 'hand' })).join('');
   return `<div class="screen title-screen">
     <div class="title-left">
       <div class="title-kicker">A DRAFTING CARD GAME IN A GLASSHOUSE</div>
       <h1>The Terrarium<br>League</h1>
-      <p class="hook">Draft a living deck, outgrow <b>five rival keepers</b>,
-        and bloom before the glass fogs.</p>
+      <div class="title-subtitle">❄️ FIRST FROST ❄️</div>
+      <p class="hook">Draft a living deck, outgrow <b>five rival keepers</b> —
+        and plant for the <b>Season Wheel</b>: every fourth round the
+        First Frost shaves −1 off every bed that isn't Rooted or Fungus.</p>
       <div class="how-to">
         <div><b>1 · Plant</b><span>Spend Sap to plant creatures in the Sun, Mist and
           Stone beds. Each bed favours a suit: Fern ▲, Beetle ●, Snail ■, Fungus ◆.</span></div>
-        <div><b>2 · Combine</b><span>Canopy (3 different suits) gives all +1; Colony
-          (3 of one suit) gives all +2. Swarm, Venom, Guard, Spore, Rooted, Bloom.</span></div>
+        <div><b>2 · Combine &amp; time the wheel</b><span>Canopy (3 different suits) all +1;
+          Colony (3 of one suit) all +2. The Season Wheel turns each round —
+          🌧️ Spring Mist +1 &amp; Bloom heals 4 · ☀️ Summer Sun +1 ·
+          🍂 Autumn Stone +1 &amp; Compost +2 · ❄️ First Frost: beds −1
+          unless Rooted/Fungus. Forecast always shown.</span></div>
         <div><b>3 · Read &amp; draft</b><span>The rival’s hand is face-up and its next
           move is telegraphed. Win, then draft 1 of 3 cards — or heal ${DRAFT_HEAL} instead.
           Your life and deck carry through all five matches.</span></div>

@@ -23,9 +23,11 @@ function setBeds(keeper, ids) {
   keeper.beds = ids.map((id) => (id ? makeCard(id) : null));
 }
 
-// Mid-match vs Sister Slow, round 4: you hold Fern/Beetle/Fungus for a
-// Canopy +1, she threatens the Mist Bed, her intent line is live, and
-// your hand shows a rare draft pick (Elder Fern) beside common cards.
+// Mid-match vs Sister Slow, round 4 = FIRST FROST: your Canopy is live
+// but the frost shaves −1 off Fern Fox and Stone Scarab while Spore
+// Frog (Fungus) stands frost-proof; she threatens the Mist Bed, her
+// intent line is live, and your hand leads with two frost-proof
+// answers (Snowdrop, Elder Fern — both Rooted) plus Frost Cap.
 function stageTable(state) {
   state.matchIndex = 2;
   state.deckList.push('elderfern', 'shears');
@@ -42,16 +44,16 @@ function stageTable(state) {
   // Her Mist Bed stands empty and Mist Mother is in her face-up hand,
   // so the telegraphed intent shows a real counter-decision.
   setBeds(state.rival, ['canopyowl', null, 'brassbeetle']);
-  setHand(state.player, ['elderfern', 'amberracer', 'rainjar', 'buttoncap', 'shellknight']);
+  setHand(state.player, ['snowdrop', 'elderfern', 'amberracer', 'rainjar', 'frostcap']);
   setHand(state.rival, ['mistmother', 'amberracer', 'gloomcap', 'sunlens', 'shellknight']);
   state.player.deck = state.player.deck.slice(0, 9);
   state.rival.deck = state.rival.deck.slice(0, 8);
   state.selectedUid = state.player.hand[0].uid;
   state.log = [];
-  logLine(state, 'You plant Stone Scarab (5) in the Stone Bed.');
-  logLine(state, 'Sun Bed: Canopy Owl 7 beats Fern Fox 6 — 1 damage.');
-  logLine(state, 'Round 4 begins. Your Canopy combo is live.');
-  setBanner(state, 'Round 4 — Canopy +1 live! She will plant Mist Mother: counter it.', 'turn');
+  logLine(state, 'Spore Frog is Fungus ◆ — frost-proof in the Mist Bed.');
+  logLine(state, 'Canopy +1 live, but frost shaves Fern Fox and Stone Scarab.');
+  logLine(state, '❄️ First Frost! Beds −1 unless Rooted or Fungus.');
+  setBanner(state, '❄️ Round 4 — FIRST FROST: beds −1 unless Rooted/Fungus. She plants Mist Mother next: counter it!', 'frost');
 }
 
 // Victory + draft: the win screen that also proves the drafting loop.
@@ -66,7 +68,7 @@ function stageWin(state) {
   state.stats.damageDealt = 34;
   state.stats.matchesWon = 1; // keeper 1 already beaten; this win makes 2
   winMatch(state);
-  state.draft = ['beetlequeen', 'shears', 'mistmother'].map((id) => makeCard(id));
+  state.draft = ['beetlequeen', 'snowdrop', 'hibernatingsnail'].map((id) => makeCard(id));
 }
 
 function stageLoss(state) {

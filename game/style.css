@@ -68,7 +68,9 @@ button:disabled { cursor: default; opacity: 0.55; }
   overflow: hidden;
 }
 .size-hand .card-art { height: 52px; }
-.size-bed .card-art { height: 38px; }
+.size-bed .card-art { height: 26px; }
+.size-bed .glyph { font-size: 26px; }
+.size-bed .card-text { font-size: 10.5px; line-height: 1.15; -webkit-line-clamp: 1; }
 .size-mini .card-art { height: 32px; }
 .size-draft .card-art { height: 96px; }
 .card-art .shape-bg {
@@ -79,8 +81,8 @@ button:disabled { cursor: default; opacity: 0.55; }
 .size-bed .glyph { font-size: 34px; }
 .size-mini .glyph { font-size: 27px; }
 .size-draft .glyph { font-size: 64px; }
-.card-name { font-size: 15.5px; font-weight: 800; line-height: 1.12; margin-top: 5px; }
-.size-bed .card-name { font-size: 14px; padding-right: 30px; }
+.card-name { font-size: 16.5px; font-weight: 800; line-height: 1.12; margin-top: 5px; }
+.size-bed .card-name { font-size: 15px; padding-right: 34px; }
 .size-mini .card-name { font-size: 11.5px; padding-right: 26px; }
 .size-draft .card-name { font-size: 21px; }
 .card-text {
@@ -89,20 +91,20 @@ button:disabled { cursor: default; opacity: 0.55; }
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .size-draft .card-text { padding-right: 48px; }
-.size-bed .card-text { font-size: 10.5px; -webkit-line-clamp: 2; }
+.size-bed .card-text { font-size: 10.5px; -webkit-line-clamp: 1; }
 .size-mini .card-text { display: none; }
 .size-draft .card-text { font-size: 15px; }
-.breakdown { font-size: 10px; font-weight: 700; color: var(--deep); margin-top: 2px; padding-right: 32px; }
+.breakdown { font-size: 11px; font-weight: 800; color: var(--deep); margin-top: 2px; padding-right: 36px; }
 .power {
   position: absolute; right: 6px; bottom: 6px;
-  min-width: 34px; height: 34px; padding: 0 5px; border-radius: 50%;
+  min-width: 38px; height: 38px; padding: 0 5px; border-radius: 50%;
   background: var(--suit); color: #fff; border: 2.5px solid #fff;
   box-shadow: 0 2px 6px rgba(0,0,0,0.35);
-  font-size: 20px; font-weight: 900;
+  font-size: 23px; font-weight: 900;
   display: flex; align-items: center; justify-content: center;
 }
-.size-bed .power { min-width: 30px; height: 30px; font-size: 18px; }
-.size-mini .power { min-width: 26px; height: 26px; font-size: 16px; }
+.size-bed .power { min-width: 34px; height: 34px; font-size: 21px; }
+.size-mini .power { min-width: 28px; height: 28px; font-size: 17px; }
 .size-draft .power { min-width: 46px; height: 46px; font-size: 27px; }
 .power.tool-badge { border-radius: 999px; font-size: 11px; letter-spacing: 0.06em; height: 24px; }
 .size-draft .power.tool-badge { font-size: 14px; height: 30px; }
@@ -194,7 +196,7 @@ button:disabled { cursor: default; opacity: 0.55; }
 .player-zone { margin-top: 6px; }
 
 .rail-box {
-  background: rgba(255,253,244,0.95); border-radius: 13px; padding: 10px 13px;
+  background: rgba(255,253,244,0.95); border-radius: 13px; padding: 8px 12px;
   box-shadow: 0 3px 9px rgba(0,0,0,0.3);
 }
 .rail-box h3 { font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; color: #14532d; margin-bottom: 5px; }
@@ -229,11 +231,11 @@ button:disabled { cursor: default; opacity: 0.55; }
 .title-kicker { letter-spacing: 0.22em; font-size: 13px; font-weight: 800; color: #ffd23f; }
 .title-left h1 {
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 84px; line-height: 1.02; color: #fffdf4; margin: 8px 0 10px;
+  font-size: 72px; line-height: 1.02; color: #fffdf4; margin: 6px 0 8px;
   text-shadow: 0 4px 18px rgba(0,0,0,0.45);
 }
-.hook { font-size: 21px; line-height: 1.4; color: #eaf5df; }
-.how-to { display: flex; flex-direction: column; gap: 10px; margin: 20px 0; }
+.hook { font-size: 20px; line-height: 1.35; color: #eaf5df; }
+.how-to { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; }
 .how-to div {
   background: rgba(255,253,244,0.95); border-radius: 13px; padding: 11px 15px;
   display: flex; gap: 14px; align-items: flex-start;
@@ -311,6 +313,33 @@ button:disabled { cursor: default; opacity: 0.55; }
 .run-summary span { font-size: 13.5px; color: #5a6b54; font-weight: 700; }
 .end-ladder { justify-content: center; margin-bottom: 26px; }
 .end-ladder .ladder-pip { width: 46px; height: 46px; font-size: 24px; }
+
+/* ---------- Season Wheel (att3) ---------- */
+.season-box { border: 3px solid #b7791f; }
+.season-box.is-frost { border-color: #2f6fb4; background: linear-gradient(180deg, #eef6ff, #fffdf4); }
+.season-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.season-chip {
+  font-size: 12px; font-weight: 800; color: #5a6b54; text-align: center;
+  background: #eef3e4; border: 2px solid #cfdcbc; border-radius: 999px;
+  padding: 2px 4px; white-space: nowrap;
+}
+.season-chip.now { background: #14532d; border-color: #14532d; color: #fff; font-size: 12.5px; }
+.season-chip.frost-chip.now { background: #2f6fb4; border-color: #1d4e82; }
+.season-arrow { display: none; }
+.season-now { font-size: 13.5px; line-height: 1.35; margin-top: 6px; color: #24351f; }
+.season-next { font-size: 12px; line-height: 1.3; margin-top: 3px; color: #5a6b54; font-weight: 700; }
+.banner.frost { background: #dceeff; border-color: #2f6fb4; color: #123c66; }
+.frost-tag { color: #1d4e82; background: #dceeff; border-radius: 6px; padding: 0 5px; }
+.season-tag { color: #7a4d00; background: #ffefc2; border-radius: 6px; padding: 0 5px; }
+.match.frost-match { background: radial-gradient(1200px 700px at 50% 0%, #2c5f7c 0%, #173f33 55%, #0e2c24 100%); }
+.title-subtitle {
+  display: inline-block; font-size: 26px; font-weight: 900; letter-spacing: 0.14em;
+  color: #123c66; background: #dceeff; border: 3px solid #2f6fb4;
+  border-radius: 999px; padding: 4px 20px; margin: 2px 0 12px;
+}
+.log-box { min-height: 0; }
+.end-turn-btn { padding: 11px; }
+.compost-btn { padding: 8px; }
 
 /* Screenshot staging: freeze motion so stills are crisp and honest. */
 body.shot-mode .confetti span { animation: none; top: 716px; opacity: 0.95; }

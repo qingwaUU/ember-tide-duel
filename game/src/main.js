@@ -8,6 +8,7 @@ import {
   applyDraftHeal, setBanner, logLine,
 } from './state.js';
 import { planRivalTurn } from './ai.js';
+import { seasonForRound } from './seasons.js';
 import { render } from './render.js';
 import { bindInput } from './input.js';
 import { parseQuery, stageShot } from './shots.js';
@@ -164,8 +165,11 @@ async function endTurn() {
   state.round += 1;
   state.phase = 'player';
   beginRound(state);
-  setBanner(state, `Round ${state.round} — your move! Sap refilled to ${state.player.maxSap}.`, 'turn');
-  logLine(state, `Round ${state.round} begins.`);
+  const season = seasonForRound(state.round);
+  setBanner(state, season.id === 'frost'
+    ? `❄️ Round ${state.round} — FIRST FROST! Beds −1 unless Rooted or Fungus. Your move!`
+    : `Round ${state.round} — ${season.icon} ${season.name}: ${season.short}. Your move! Sap ${state.player.maxSap}.`,
+  season.id === 'frost' ? 'frost' : 'turn');
   draw();
 }
 

@@ -1,4 +1,4 @@
-# The Terrarium League
+# The Terrarium League: First Frost
 
 ![make.fun](https://make.fun/badge/best-card-game-20261218-0000.svg)
 ![rank](https://make.fun/badge/best-card-game-20261218-0000/qingwaUU/ember-tide-duel/rank.svg)
@@ -7,8 +7,15 @@
 A drafting card game in a glasshouse, built for the
 [make.fun Best Card Game bounty](https://make.fun/bounty/best-card-game-20261218-0000).
 
-**Draft a living deck, outgrow five rival keepers, and bloom before the
-glass fogs.** Your life and your deck carry through the whole run:
+**Draft a living deck, outgrow five rival keepers — and plant for the
+Season Wheel.** Every round the wheel turns 🌧️ Spring Rain (Mist Bed
++1, Bloom heals 4) → ☀️ Summer Sun (Sun Bed +1) → 🍂 Autumn Harvest
+(Stone Bed +1, Compost +2 Sap) → ❄️ **First Frost** (every bed card
+−1 unless Rooted or Fungus ◆, who are frost-proof). The forecast —
+this season and next — is always on the table, so *when* you plant is
+as much a decision as *what* you plant. Four winter-hardy rares
+(Snowdrop, Holly Beetle, Frost Cap, Hibernating Snail) wait in the
+draft. Your life and your deck carry through the whole run:
 beat a keeper and you draft 1 of 3 new cards into your deck — or refuse
 them and heal instead. Beat all five and you are Keeper of the Glass Dome.
 

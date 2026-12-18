@@ -1,4 +1,7 @@
-// state.js — pure rules for The Terrarium League (no DOM in here).
+// state.js — pure rules for The Terrarium League: First Frost (no DOM).
+// att3 adds the Season Wheel (seasons.js): each round turns spring →
+// summer → autumn → First Frost, shifting bed bonuses, Bloom and
+// Compost, and shaving −1 off every bed card that is not winter-hardy.
 //
 // A run is a ladder of five matches. Your life and your deck carry over;
 // winning a match earns a draft pick (or a heal). Inside a match:
@@ -15,6 +18,7 @@
 
 import { STARTER_DECK, buildDeckFromIds, draftChoices, makeCard, shuffle } from './cards.js';
 import { rivalAt } from './rivals.js';
+import { seasonPart, bloomHeal, compostYield, forecastText } from './seasons.js';
 
 export const BEDS = [
   { id: 'sun', name: 'Sun Bed', icon: '☀️', favors: { fern: 2 }, text: 'Fern ▲ +2' },
@@ -126,7 +130,7 @@ export function startMatch(state) {
     drawCard(state, 'rival', true);
   }
   beginRound(state, true);
-  setBanner(state, `Match ${state.matchIndex + 1} vs ${def.name} — your move!`, 'turn');
+  setBanner(state, `Match ${state.matchIndex + 1} vs ${def.name} — 🌧️ Spring Rain, your move! Frost lands round 4.`, 'turn');
   logLine(state, `${def.name}, ${def.title}. ${def.ruleText}`);
 }
 
@@ -147,6 +151,8 @@ export function beginRound(state, first = false) {
   state.compostUsed = false;
   state.clashFx = [];
   state.lastPlayed = null;
+  // The wheel turns: print the forecast where the player will see it.
+  if (!first) logLine(state, forecastText(state.round));
 }
 
 // Canopy / Colony: the two ways three beds combine. Returns
@@ -175,6 +181,8 @@ export function bedPower(state, side, bedIndex, beds = null) {
     const allies = row.filter((c, i) => c && i !== bedIndex && c.suit === card.suit).length;
     if (allies) parts.push({ label: `Swarm +${allies}`, value: allies });
   }
+  const season = seasonPart(state.round, bedIndex, card);
+  if (season) parts.push(season);
   const combo = comboOf(row);
   if (combo) parts.push({ label: `${combo.name} +${combo.bonus}`, value: combo.bonus });
   if (side === 'rival' && state.rivalDef.ruleId === 'mistSnail'
@@ -213,8 +221,9 @@ export function playCreature(state, side, uid, bedIndex) {
   state.lastPlayed = { side, bed: bedIndex, uid: card.uid };
   logLine(state, `${keeper.name} plants ${card.name} (${card.power}) in the ${BEDS[bedIndex].name}.`);
   if (card.keyword === 'bloom') {
-    keeper.life = Math.min(keeper.maxLife, keeper.life + 2);
-    logLine(state, `Bloom: ${keeper.name} heals 2 (life ${keeper.life}).`);
+    const heal = bloomHeal(state.round);
+    keeper.life = Math.min(keeper.maxLife, keeper.life + heal);
+    logLine(state, `Bloom: ${keeper.name} heals ${heal}${heal > 2 ? ' (spring rain!)' : ''} (life ${keeper.life}).`);
   }
   if (side === 'player') state.selectedUid = null;
   return null;
@@ -261,11 +270,12 @@ export function compostCard(state, uid) {
   const card = takeFromHand(state.player, uid);
   if (!card) return 'No such card.';
   state.player.discard.push(card);
-  state.player.sap += 1;
+  const yieldSap = compostYield(state.round);
+  state.player.sap += yieldSap;
   state.compostUsed = true;
   state.compostArmed = false;
   state.selectedUid = null;
-  logLine(state, `You compost ${card.name} for +1 Sap.`);
+  logLine(state, `You compost ${card.name} for +${yieldSap} Sap${yieldSap > 1 ? ' (autumn harvest!)' : ''}.`);
   return null;
 }
 
