@@ -1,123 +1,79 @@
-// rivals.js — the five keepers of the Terrarium League, in ladder order.
-// Every keeper brings a themed deck and one printed house rule the
-// player can read on the table and plan around. Life climbs 14 → 22
-// while your own life and deck carry over, so the run is an economy:
-// draft well, heal rarely, and arrive at the Dome with answers —
-// since att4, Glow cards planted where the fireflies drift. Early
-// keepers run one Sap behind so the opening matches teach the beds.
+// rivals.js — the five keepers, in the order you must outgrow them.
+// Each keeper fields a themed deck and one printed house rule, so
+// the table always tells you what you are planning around. Keeper
+// life climbs 14 → 22 while your life and deck carry over: the run
+// is an economy of drafting well and healing rarely. The later
+// keepers bring Glow cards of their own and plant them into the
+// firefly light, exactly as you should. The first two keepers run
+// one Sap behind, so the opening matches teach instead of punish.
+
+function keeper(id, name, title, glyph, life, sapBonus, ruleId, ruleText, deck) {
+  return {
+    id, name, title, glyph, life, sapBonus, ruleId, ruleText,
+    deck: deck.trim().split(/\s+/),
+  };
+}
 
 export const RIVALS = [
-  {
-    id: 'pippa',
-    name: 'Pippa Sprout',
-    title: 'the Sprout-Keeper',
-    glyph: '🌱',
-    life: 14,
-    sapBonus: -1,
-    ruleId: 'none',
-    ruleText: 'House rule: none — Pippa just loves sprouts. A gentle first bed.',
+  keeper('pippa', 'Pippa Sprout', 'the Sprout-Keeper', '🌱', 14, -1, 'none',
+    'House rule: none — Pippa just loves sprouts. A gentle first bed.',
     // Ferns and snails, cheap and cheerful; teaches beds and Bloom.
-    deck: [
-      'sproutling', 'sproutling', 'fernfox', 'fernfox', 'canopyowl',
-      'dewsnail', 'buttoncap', 'pebblebug', 'amberracer', 'sporefrog',
-      'fernfox', 'sproutling', 'rainjar', 'sunlens', 'canopyowl',
-      'dewsnail', 'buttoncap', 'brassbeetle',
-    ],
-  },
-  {
-    id: 'bram',
-    name: 'Baron Bram',
-    title: 'the Beetle-Baron',
-    glyph: '🪲',
-    life: 16,
-    sapBonus: -1,
-    ruleId: 'stoneGuard',
-    ruleText: 'House rule: all of Baron Bram’s Beetles ● have Guard.',
-    // A beetle wall for the Stone Bed; Guard blunts every lost clash,
-    // and his Firefly Jar (att4) banks light behind the wall.
-    deck: [
-      'pebblebug', 'pebblebug', 'brassbeetle', 'brassbeetle', 'stonescarab',
-      'stonescarab', 'beetlequeen', 'fernfox', 'shellknight', 'gloomcap',
-      'pebblebug', 'brassbeetle', 'stonescarab', 'rainjar', 'sunlens',
-      'canopyowl', 'amberracer', 'fireflyjar',
-    ],
-  },
-  {
-    id: 'slow',
-    name: 'Sister Slow',
-    title: 'the Snail Abbess',
-    glyph: '🐌',
-    life: 18,
-    sapBonus: 0,
-    ruleId: 'mistSnail',
-    ruleText: 'House rule: Sister Slow’s Snails have +1 extra power in the Mist Bed.',
-    // Snails stack the Mist Bed; her Lantern Snail is Glow, so a lit
-    // Mist Bed makes it grow for good — contest the other two beds.
-    deck: [
-      'dewsnail', 'dewsnail', 'amberracer', 'amberracer', 'shellknight',
-      'shellknight', 'mistmother', 'sporefrog', 'buttoncap', 'fernfox',
-      'dewsnail', 'amberracer', 'lanternsnail', 'rainjar', 'sunlens',
-      'gloomcap', 'canopyowl', 'shellknight',
-    ],
-  },
-  {
-    id: 'twins',
-    name: 'The Fungus Twins',
-    title: 'keepers of the dark shelf',
-    glyph: '🍄',
-    life: 19,
-    sapBonus: 0,
-    ruleId: 'twinSpore',
-    ruleText: 'House rule: the Twins’ Spore cards draw 2 cards, not 1.',
-    // Fungus loves the dark shelf; their Glowcap turns every lit
-    // round into permanent power while Venom trades cost you twice.
-    deck: [
-      'buttoncap', 'buttoncap', 'sporefrog', 'sporefrog', 'gloomcap',
-      'gloomcap', 'twinwitch', 'twinwitch', 'canopyowl', 'amberracer',
-      'buttoncap', 'sporefrog', 'glowcap', 'rainjar', 'sunlens',
-      'fernfox', 'stonescarab', 'twinwitch',
-    ],
-  },
-  {
-    id: 'dome',
-    name: 'Keeper of the Glass Dome',
-    title: 'champion of the League',
-    glyph: '🔮',
-    life: 22,
-    sapBonus: 1,
-    ruleId: 'domeSap',
-    ruleText: 'House rule: the Dome Keeper has +1 Sap every round.',
-    // Best of everything, Glow rares included: Moon Moth and Glowcap
-    // mean the lit bed is the champion's to lose.
-    deck: [
-      'elderfern', 'beetlequeen', 'mistmother', 'twinwitch', 'glasshart',
-      'ironstag', 'slowcomet', 'myceliumking', 'canopyowl', 'stonescarab',
-      'shellknight', 'gloomcap', 'moonmoth', 'brassbeetle', 'amberracer',
-      'glowcap', 'rainjar', 'sunlens', 'elderfern', 'beetlequeen',
-    ],
-  },
+    `sproutling sproutling fernfox fernfox canopyowl dewsnail
+     buttoncap pebblebug amberracer sporefrog fernfox sproutling
+     rainjar sunlens canopyowl dewsnail buttoncap brassbeetle`),
+  keeper('bram', 'Baron Bram', 'the Beetle-Baron', '🪲', 16, -1, 'stoneGuard',
+    'House rule: all of Baron Bram’s Beetles ● have Guard.',
+    // A beetle wall for the Stone Bed; the Firefly Jar banks light
+    // behind it while Guard blunts every clash he loses.
+    `pebblebug pebblebug brassbeetle brassbeetle stonescarab
+     stonescarab beetlequeen fernfox shellknight gloomcap pebblebug
+     brassbeetle stonescarab rainjar sunlens canopyowl amberracer
+     fireflyjar`),
+  keeper('slow', 'Sister Slow', 'the Snail Abbess', '🐌', 18, 0, 'mistSnail',
+    'House rule: Sister Slow’s Snails have +1 extra power in the Mist Bed.',
+    // Snails stack the Mist Bed, and her Lantern Snail is Glow: a
+    // lit Mist Bed grows it for good, so contest the other beds.
+    `dewsnail dewsnail amberracer amberracer shellknight shellknight
+     mistmother sporefrog buttoncap fernfox dewsnail amberracer
+     lanternsnail rainjar sunlens gloomcap canopyowl shellknight`),
+  keeper('twins', 'The Fungus Twins', 'keepers of the dark shelf', '🍄', 19, 0,
+    'twinSpore',
+    'House rule: the Twins’ Spore cards draw 2 cards, not 1.',
+    // The dark shelf loves fungus; their Glowcap converts every lit
+    // round into permanent power while Venom makes trades cost twice.
+    `buttoncap buttoncap sporefrog sporefrog gloomcap gloomcap
+     twinwitch twinwitch canopyowl amberracer buttoncap sporefrog
+     glowcap rainjar sunlens fernfox stonescarab twinwitch`),
+  keeper('dome', 'Keeper of the Glass Dome', 'champion of the League', '🔮',
+    22, 1, 'domeSap',
+    'House rule: the Dome Keeper has +1 Sap every round.',
+    // The best of everything, Glow rares included: Moon Moth and
+    // Glowcap make the lit bed the champion's to lose.
+    `elderfern beetlequeen mistmother twinwitch glasshart ironstag
+     slowcomet myceliumking canopyowl stonescarab shellknight
+     gloomcap moonmoth brassbeetle amberracer glowcap rainjar
+     sunlens elderfern beetlequeen`),
 ];
 
-// Total keeper life across the ladder, for the title screen's
-// "outgrow them all" arithmetic and balance checks in tests.
+// Combined keeper life, for title-screen arithmetic and balance tests.
 export function ladderLifeTotal() {
   return RIVALS.reduce((sum, rival) => sum + rival.life, 0);
 }
 
 export function rivalAt(matchIndex) {
-  const index = Math.max(0, Math.min(RIVALS.length - 1, matchIndex));
-  return RIVALS[index];
+  const clamped = Math.max(0, Math.min(RIVALS.length - 1, matchIndex));
+  return RIVALS[clamped];
 }
 
-// Ladder pips for the topbar, title and end screens: keepers before
-// matchIndex are beaten, matchIndex is current (except on the title
-// screen, where the run has not started), the rest are ahead. On the
-// champion screen all five read beaten.
+// Ladder pips for the topbar, title and end screens. Keepers before
+// the current match read beaten, the current one reads current
+// (except on the title screen, where no run has started), and the
+// champion screen marks all five beaten.
 export function ladderStatus(matchIndex, screen) {
-  return RIVALS.map((rival, i) => {
+  return RIVALS.map((rival, index) => {
     let status = 'ahead';
-    if (screen === 'champion' || i < matchIndex) status = 'beaten';
-    else if (screen !== 'title' && i === matchIndex) status = 'current';
+    if (screen === 'champion' || index < matchIndex) status = 'beaten';
+    else if (screen !== 'title' && index === matchIndex) status = 'current';
     return { ...rival, status };
   });
 }

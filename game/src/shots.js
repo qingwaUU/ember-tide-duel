@@ -1,9 +1,10 @@
 // shots.js — deterministic screenshot staging behind ?shot=….
-// Nothing here fakes a picture: each stager builds a real position
-// out of the game's own state (hands, beds, life, Sap, banner) and
-// lets the normal renderer draw it, so a screenshot can never
-// promise a screen the game itself cannot reach. ?seed=N replays a
-// run; the cover shot is the firefly-lit table against keeper 3.
+// Nothing here fakes a picture: each stager assembles a real
+// position from the game's own state — hands, beds, life, Sap,
+// banner — and lets the normal renderer draw it, so a screenshot
+// can never promise a screen the game itself cannot reach.
+// ?seed=N replays a run; the cover is the firefly-lit table
+// against the third keeper, Sister Slow.
 
 import { makeCard } from './cards.js';
 import { startMatch, setBanner, winMatch } from './state.js';
@@ -20,22 +21,23 @@ export function parseQuery(search) {
 const handOf = (ids) => ids.map((id) => makeCard(id));
 const bedsOf = (ids) => ids.map((id) => (id ? makeCard(id) : null));
 
-// Cover: round 3 against Sister Slow, fireflies lighting the Mist
-// Bed (round 3 + match 3 offset → Mist tonight, Stone tomorrow).
+// Cover position: round 3 against Sister Slow, with the fireflies
+// lighting the Mist Bed tonight and drifting to Stone tomorrow.
 // Your Canopy is live, Glowcap stands in the light already grown
-// +1 forever, her Mist Bed is empty with Mist Mother telegraphed
-// from her face-up hand, and your hand leads with Glow answers
-// (Lantern Snail selected, Moon Moth and Firefly Jar behind it).
+// +1 forever, her Mist Bed sits empty with Mist Mother telegraphed
+// from her face-up hand, and your hand leads with Glow answers —
+// Lantern Snail selected, Moon Moth and Firefly Jar behind it.
 function stageTable(state) {
   state.matchIndex = 2;
   state.deckList.push('lanternsnail', 'moonmoth');
   state.playerLife = 17;
   startMatch(state);
-  Object.assign(state, { round: 3, log: [] });
+  state.round = 3;
+  state.log = [];
   Object.assign(state.player, { life: 17, sap: 4, maxSap: 5 });
   Object.assign(state.rival, { life: 13, sap: 5, maxSap: 5 });
   state.player.beds = bedsOf(['fernfox', 'glowcap', 'stonescarab']);
-  state.player.beds[1].growth = 1; // caught the light last drift
+  state.player.beds[1].growth = 1; // caught the light on an earlier drift
   state.rival.beds = bedsOf(['canopyowl', null, 'brassbeetle']);
   state.player.hand = handOf(
     ['lanternsnail', 'moonmoth', 'amberracer', 'rainjar', 'fireflyjar']);
@@ -50,8 +52,8 @@ function stageTable(state) {
     'firefly');
 }
 
-// Win screen = victory banner plus the draft it earns, with two
-// Glow rares on offer so the att4 draft answers show.
+// Victory screen: the win banner plus the draft it earns, with two
+// Glow rares on offer so this edition's draft answers are visible.
 function stageWin(state) {
   state.matchIndex = 1;
   state.deckList.push('elderfern');
@@ -62,11 +64,11 @@ function stageWin(state) {
   Object.assign(state.stats, {
     roundsPlayed: 11, damageDealt: 34, matchesWon: 1,
   });
-  winMatch(state); // keeper 1 already beaten; this win makes two
+  winMatch(state); // keeper one already beaten; this win makes two
   state.draft = handOf(['beetlequeen', 'lanternsnail', 'moonmoth']);
 }
 
-// Loss screen with a believable run summary behind it.
+// Defeat screen, with a believable run summary behind it.
 function stageLoss(state) {
   state.matchIndex = 2;
   state.deckList.push('lanternsnail', 'moonmoth');
@@ -80,7 +82,7 @@ function stageLoss(state) {
   state.phase = 'over';
 }
 
-// Title needs no stager: a fresh run already sits on that screen.
+// The title screen needs no stager: a fresh run already sits there.
 const STAGERS = { table: stageTable, win: stageWin, loss: stageLoss };
 
 export function stageShot(state, shot) {

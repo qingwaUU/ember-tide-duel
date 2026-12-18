@@ -1,59 +1,60 @@
-// ai.js — how a rival keeper thinks, and what it tells you.
-// Planning is greedy and honest: every affordable creature is tried
-// in every empty bed and priced by the clash that would result —
-// bed favour, Swarm, Canopy/Colony, Guard, Venom, and (att4) the
-// firefly light, because bedPower already folds tonight's lit bed
-// in. On top of the raw math the keeper has tastes: it loves
-// planting where a suit thrives, and it plants Glow into tonight's
-// light (banking +1 forever) or ahead of tomorrow's drift. The
-// first move of the finished plan is printed as the intent line,
-// live, so the player counters the real plan, not a scripted hint.
+// ai.js — the rival keeper's brain, and its honesty policy.
+// Planning is greedy: every affordable creature is tried in every
+// empty bed and priced by the clash that would result, through the
+// same bedPower math the card faces print — bed favour, Swarm,
+// Canopy/Colony and tonight's firefly light included. Taste sits
+// on top of the arithmetic: keepers favour beds where a suit
+// thrives, and they plant Glow into tonight's light to bank +1
+// forever, or ahead of tomorrow's drift. The first move of the
+// finished plan becomes the printed intent line, recomputed live,
+// so the player counters the real plan rather than a scripted hint.
 
 import { BEDS, bedPower, hasKeyword } from './state.js';
 import { isGlow, isLit, litBedTomorrow } from './fireflies.js';
 
-// Price one hypothetical planting. `row` is the rival's beds as they
-// would stand with `card` added; the player's bed is read as-is.
-function placementValue(state, card, bed, row) {
-  const mine = bedPower(state, 'rival', bed, row);
+// How a planting fares against whatever already holds the bed.
+function clashOutlook(state, card, bed, myTotal) {
   const foe = bedPower(state, 'player', bed);
-  // Baseline: pressure on the hero, lightly discounted by cost so a
-  // cheap second planting can beat one expensive first planting.
-  let value = mine.total * 2 - card.cost;
-  if (BEDS[bed].favors[card.suit]) value += 3;
-  if (!foe) {
-    value += mine.total * 2; // nobody home: full power hits the hero
-  } else if (mine.total > foe.total) {
-    value += 10 + (mine.total - foe.total) * 2; // takes the bed
-  } else if (mine.total === foe.total) {
-    value += hasKeyword(state, 'rival', card, 'venom') ? 8 : 1;
-  } else if (hasKeyword(state, 'rival', card, 'venom')) {
-    value += 6; // loses, but drags the winner down with it
-  } else if (hasKeyword(state, 'rival', card, 'guard')) {
-    value += 2; // loses softly; the hero barely feels it
-  } else {
-    value -= 8; // feeding a card into a lost bed is just compost
+  if (!foe) return myTotal * 2; // unopposed: full power hits the hero
+  if (myTotal > foe.total) return 10 + (myTotal - foe.total) * 2;
+  if (myTotal === foe.total) {
+    return hasKeyword(state, 'rival', card, 'venom') ? 8 : 1;
   }
-  // Keyword tastes.
-  if (card.keyword === 'bloom' && state.rival.life <= state.rival.maxLife - 4) {
-    value += 3;
-  }
-  if (card.keyword === 'rooted') value += 2; // survivors keep growing
-  if (card.keyword === 'spore') value += 1; // a card back on the way out
-  // Fireflies: tonight's +1 is already in mine.total. Glow planted
-  // into the light also banks +1 forever; Glow planted where the
-  // drift lands tomorrow is next round's permanent growth — both
-  // are worth real points beyond this clash.
-  if (isGlow(card) && isLit(state.round, state.matchIndex, bed)) value += 5;
-  else if (isGlow(card) && bed === litBedTomorrow(state.round, state.matchIndex)) value += 2;
-  return value;
+  if (hasKeyword(state, 'rival', card, 'venom')) return 6; // drags winner down
+  if (hasKeyword(state, 'rival', card, 'guard')) return 2; // loses softly
+  return -8; // feeding a lost bed is just compost
 }
 
-// Tools the keeper will bother casting this round, in hand order:
-// heal when properly hurt, draw when the hand is thin, water when
-// at least two beds are planted. Pruning Shears stay unplayed —
-// the keepers are gardeners, not vandals (and it keeps the intent
-// line about planting, which is what the player must counter).
+// Keyword and firefly tastes, beyond this round's clash arithmetic.
+function tasteBonus(state, card, bed) {
+  let bonus = 0;
+  if (BEDS[bed].favors[card.suit]) bonus += 3;
+  if (card.keyword === 'bloom' && state.rival.life <= state.rival.maxLife - 4) bonus += 3;
+  if (card.keyword === 'rooted') bonus += 2; // survivors keep growing
+  if (card.keyword === 'spore') bonus += 1; // a card back on the way out
+  // Tonight's +1 is already inside the bed total. Glow planted into
+  // the light also banks +1 permanently, and Glow planted where the
+  // drift lands tomorrow is next round's permanent growth.
+  if (isGlow(card) && isLit(state.round, state.matchIndex, bed)) bonus += 5;
+  else if (isGlow(card) && bed === litBedTomorrow(state.round, state.matchIndex)) bonus += 2;
+  return bonus;
+}
+
+// Price one hypothetical planting: `row` is the rival's beds as
+// they would stand with `card` added; the player's side reads as-is.
+// Pressure is discounted lightly by cost, so a cheap second
+// planting can outrank one expensive first planting.
+function placementValue(state, card, bed, row) {
+  const mine = bedPower(state, 'rival', bed, row);
+  return mine.total * 2 - card.cost
+    + clashOutlook(state, card, bed, mine.total)
+    + tasteBonus(state, card, bed);
+}
+
+// Tools worth casting this round, in hand order: heal when properly
+// hurt, draw when the hand runs thin, water with two beds planted.
+// Pruning Shears stay unplayed — keepers are gardeners, not vandals,
+// and the intent line stays about planting, which you must counter.
 function toolMoves(state, hand, beds, sap) {
   const moves = [];
   let left = sap;
@@ -77,10 +78,9 @@ function toolMoves(state, hand, beds, sap) {
 // state is read, never mutated, so the telegraph and the executed
 // turn are the same plan by construction.
 export function planRivalTurn(state) {
-  const rival = state.rival;
-  const beds = rival.beds.slice();
-  const hand = rival.hand.slice();
-  const tools = toolMoves(state, hand, beds, rival.sap);
+  const beds = state.rival.beds.slice();
+  const hand = state.rival.hand.slice();
+  const tools = toolMoves(state, hand, beds, state.rival.sap);
   const moves = tools.moves;
   let sap = tools.sap;
 
@@ -88,7 +88,7 @@ export function planRivalTurn(state) {
     let best = null;
     for (const card of hand) {
       if (card.kind !== 'creature' || card.cost > sap) continue;
-      for (let bed = 0; bed < BEDS.length; bed++) {
+      for (let bed = 0; bed < BEDS.length; bed += 1) {
         if (beds[bed]) continue;
         const row = beds.slice();
         row[bed] = card;
@@ -110,7 +110,7 @@ export function planRivalTurn(state) {
   return moves;
 }
 
-// The intent line printed during the player's turn. Recomputed on
+// The intent line shown during the player's turn. Recomputed on
 // every render, so it tracks the board as the player plants.
 export function rivalIntentText(state) {
   if (state.screen !== 'match') return '';
@@ -118,7 +118,7 @@ export function rivalIntentText(state) {
   if (plan.length === 0) {
     return `${state.rival.name} plans to hold — no good planting.`;
   }
-  const [first] = plan;
+  const first = plan[0];
   if (first.type === 'tool') {
     return `Next: ${state.rival.name} will use ${first.name}.`;
   }
