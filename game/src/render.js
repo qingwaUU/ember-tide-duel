@@ -101,28 +101,34 @@ function ladderPips(state) {
     `<span class="ladder-pip ${r.status}" title="${r.name}">${r.glyph}</span>`).join('');
 }
 
-// The firefly forecast panel: tonight's lit bed big, tomorrow's
-// named, and the one rule that matters — Glow banks the light.
-function fireflyBox(state) {
-  const tonight = BEDS[litBedForRound(state.round, state.matchIndex)];
-  const tomorrow = BEDS[litBedTomorrow(state.round, state.matchIndex)];
-  const chips = BEDS.map((bed, i) =>
-    `<span class="bed-chip${i === litBedForRound(state.round, state.matchIndex) ? ' lit-chip' : ''}${i === litBedTomorrow(state.round, state.matchIndex) ? ' next-chip' : ''}">${bed.icon} ${bed.name.replace(' Bed', '')}${i === litBedForRound(state.round, state.matchIndex) ? ' ✦' : ''}</span>`).join('');
+// The forecast panel in the rail: three bed chips with tonight's
+// lit and tomorrow's outlined, then the two sentences that carry
+// the whole system — the lit bed's +1, and Glow banking it forever.
+function forecastPanel(state) {
+  const litIndex = litBedForRound(state.round, state.matchIndex);
+  const nextIndex = litBedTomorrow(state.round, state.matchIndex);
+  const chips = BEDS.map((bed, i) => {
+    const stateClass = i === litIndex ? ' lit-chip' : i === nextIndex ? ' next-chip' : '';
+    const sparkle = i === litIndex ? ' ✦' : '';
+    return `<span class="bed-chip${stateClass}">${bed.icon} ${bed.name.replace(' Bed', '')}${sparkle}</span>`;
+  }).join('');
   return `<div class="rail-box firefly-box">
     <h3>✦ Fireflies · Round ${state.round}</h3>
     <div class="bed-chips">${chips}</div>
-    <p class="firefly-now"><b>Tonight: ${tonight.name} +1</b> to every card there.</p>
-    <p class="firefly-next">Tomorrow: ${tomorrow.name}. Glow cards in the light gain <b>+1 forever</b>.</p></div>`;
+    <p class="firefly-now"><b>Tonight: ${BEDS[litIndex].name} +1</b> to every card there.</p>
+    <p class="firefly-next">Tomorrow: ${BEDS[nextIndex].name}. Glow cards in the light gain <b>+1 forever</b>.</p></div>`;
 }
 
-function comboBox(state) {
-  const mine = comboOf(state.player.beds);
-  const theirs = comboOf(state.rival.beds);
-  const line = (label, combo) => combo
-    ? `<div class="combo-on">${label}: ${combo.name} +${combo.bonus} to every bed!</div>`
-    : `<div class="combo-off">${label}: no combo yet</div>`;
+// Combo status for both rows of beds, plus the two recipes.
+function comboPanel(state) {
+  const describe = (label, beds) => {
+    const combo = comboOf(beds);
+    return combo
+      ? `<div class="combo-on">${label}: ${combo.name} +${combo.bonus} to every bed!</div>`
+      : `<div class="combo-off">${label}: no combo yet</div>`;
+  };
   return `<div class="rail-box combo-box"><h3>Combos</h3>
-    ${line('You', mine)}${line(state.rival.name, theirs)}
+    ${describe('You', state.player.beds)}${describe(state.rival.name, state.rival.beds)}
     <p>Canopy 3 suits = all +1 · Colony 3 alike = all +2.</p></div>`;
 }
 
@@ -173,8 +179,8 @@ function matchHTML(state) {
         <div class="rail-box intent-box"><h3>👁 Rival intent</h3>
           <p>${rivalIntentText(state)}</p>
           <p class="house-rule">${state.rivalDef.ruleText}</p></div>
-        ${fireflyBox(state)}
-        ${comboBox(state)}
+        ${forecastPanel(state)}
+        ${comboPanel(state)}
         <div class="rail-actions">
           <button class="compost-btn${state.compostArmed ? ' armed' : ''}" data-action="compost"
             ${state.phase !== 'player' || state.compostUsed ? 'disabled' : ''}>
