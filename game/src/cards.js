@@ -1,77 +1,103 @@
-// cards.js — suits, keywords and the card pool for First Frost.
-// att3 adds four winter-hardy rares to the draft (Snowdrop, Holly
-// Beetle, Frost Cap, Hibernating Snail): Rooted and Fungus cards are
-// frost-proof, so drafting one is how a run answers the Season Wheel.
-// Four suits, each told by colour AND shape so a card reads at a glance:
-//   Fern   green  ▲    Beetle indigo ●
-//   Snail  amber  ■    Fungus violet ◆
+// cards.js — every card design in the glasshouse, and the suits.
+// A suit is told twice, by colour and by shape, so a card reads at
+// thumbnail size and for colour-blind keepers alike:
+//   Fern ▲ green · Beetle ● indigo · Snail ■ amber · Fungus ◆ violet
+// att3's winter-hardy rares (Snowdrop, Holly Beetle, Frost Cap,
+// Hibernating Snail) live in the draft: Rooted and Fungus cards are
+// frost-proof, which is how a run answers the Season Wheel.
 
 export const SUITS = {
-  fern:   { id: 'fern',   name: 'Fern',   shape: '▲', color: '#1e8a4c', deep: '#0f5c30', soft: '#dcf3e2' },
-  beetle: { id: 'beetle', name: 'Beetle', shape: '●', color: '#3b4cc0', deep: '#232f7d', soft: '#dde2fb' },
-  snail:  { id: 'snail',  name: 'Snail',  shape: '■', color: '#d97c06', deep: '#8f4f02', soft: '#fdeeda' },
-  fungus: { id: 'fungus', name: 'Fungus', shape: '◆', color: '#8b3fbf', deep: '#5a247e', soft: '#f0e2fa' },
+  fern: {
+    id: 'fern', name: 'Fern', shape: '▲',
+    color: '#1e8a4c', deep: '#0f5c30', soft: '#dcf3e2',
+  },
+  beetle: {
+    id: 'beetle', name: 'Beetle', shape: '●',
+    color: '#3b4cc0', deep: '#232f7d', soft: '#dde2fb',
+  },
+  snail: {
+    id: 'snail', name: 'Snail', shape: '■',
+    color: '#d97c06', deep: '#8f4f02', soft: '#fdeeda',
+  },
+  fungus: {
+    id: 'fungus', name: 'Fungus', shape: '◆',
+    color: '#8b3fbf', deep: '#5a247e', soft: '#f0e2fa',
+  },
 };
 
+// Keyword rules text, kept short enough to fit a hand card whole —
+// nothing on a card face may truncate at contact-sheet size.
 export const KEYWORDS = {
-  swarm:  { name: 'Swarm',  text: 'Swarm: +1 per ally of this suit.' },
-  guard:  { name: 'Guard',  text: 'Guard: hero takes 2 less if this loses.' },
-  venom:  { name: 'Venom',  text: 'Venom: wins ties, drags killer down.' },
-  bloom:  { name: 'Bloom',  text: 'Bloom: heal 2 (4 in spring rain).' },
-  spore:  { name: 'Spore',  text: 'Spore: draw a card when discarded.' },
+  swarm: { name: 'Swarm', text: 'Swarm: +1 per ally of this suit.' },
+  guard: { name: 'Guard', text: 'Guard: hero takes 2 less if this loses.' },
+  venom: { name: 'Venom', text: 'Venom: wins ties, drags killer down.' },
+  bloom: { name: 'Bloom', text: 'Bloom: heal 2 (4 in spring rain).' },
+  spore: { name: 'Spore', text: 'Spore: draw a card when discarded.' },
   rooted: { name: 'Rooted', text: 'Rooted: +1/round. Frost-proof.' },
-  none:   { name: '',       text: 'A steady bed-holder.' },
+  none: { name: '', text: 'A steady bed-holder.' },
 };
 
-// rarity: common cards fill starter/rival decks; rare and epic cards are
-// mostly won in the between-match draft, so a run visibly grows stronger.
+// Helper so the pool below reads as a table, not a wall of keys.
+// rarity drives the draft: commons fill decks, rares and epics are
+// mostly won between matches, so a run visibly grows teeth.
+function creature(id, name, suit, cost, power, keyword, glyph, rarity) {
+  return { id, name, kind: 'creature', suit, cost, power, keyword, glyph, rarity };
+}
+function tool(id, name, suit, cost, glyph, rarity, effect, amount, text) {
+  return {
+    id, name, kind: 'tool', suit, cost, power: 0, keyword: 'none',
+    glyph, rarity, tool: effect, amount, text,
+  };
+}
+
 export const POOL = [
-  // --- Fern ▲ ---
-  { id: 'sproutling', name: 'Sproutling', kind: 'creature', suit: 'fern', cost: 1, power: 2, keyword: 'bloom', glyph: '🌱', rarity: 'common' },
-  { id: 'fernfox', name: 'Fern Fox', kind: 'creature', suit: 'fern', cost: 2, power: 3, keyword: 'swarm', glyph: '🦊', rarity: 'common' },
-  { id: 'canopyowl', name: 'Canopy Owl', kind: 'creature', suit: 'fern', cost: 3, power: 4, keyword: 'spore', glyph: '🦉', rarity: 'common' },
-  { id: 'elderfern', name: 'Elder Fern', kind: 'creature', suit: 'fern', cost: 4, power: 5, keyword: 'rooted', glyph: '🌿', rarity: 'rare' },
-  { id: 'glasshart', name: 'Glass Hart', kind: 'creature', suit: 'fern', cost: 6, power: 8, keyword: 'bloom', glyph: '🦌', rarity: 'epic' },
-  // --- Beetle ● ---
-  { id: 'pebblebug', name: 'Pebble Bug', kind: 'creature', suit: 'beetle', cost: 1, power: 2, keyword: 'guard', glyph: '🪲', rarity: 'common' },
-  { id: 'brassbeetle', name: 'Brass Beetle', kind: 'creature', suit: 'beetle', cost: 2, power: 3, keyword: 'swarm', glyph: '🐞', rarity: 'common' },
-  { id: 'stonescarab', name: 'Stone Scarab', kind: 'creature', suit: 'beetle', cost: 3, power: 5, keyword: 'guard', glyph: '🪨', rarity: 'common' },
-  { id: 'beetlequeen', name: 'Beetle Queen', kind: 'creature', suit: 'beetle', cost: 5, power: 6, keyword: 'swarm', glyph: '👑', rarity: 'rare' },
-  { id: 'ironstag', name: 'Iron Stag Beetle', kind: 'creature', suit: 'beetle', cost: 6, power: 9, keyword: 'guard', glyph: '⚙️', rarity: 'epic' },
-  // --- Snail ■ ---
-  { id: 'dewsnail', name: 'Dew Snail', kind: 'creature', suit: 'snail', cost: 1, power: 2, keyword: 'rooted', glyph: '🐌', rarity: 'common' },
-  { id: 'amberracer', name: 'Amber Racer', kind: 'creature', suit: 'snail', cost: 2, power: 4, keyword: 'venom', glyph: '🏁', rarity: 'common' },
-  { id: 'shellknight', name: 'Shell Knight', kind: 'creature', suit: 'snail', cost: 3, power: 4, keyword: 'guard', glyph: '🐚', rarity: 'common' },
-  { id: 'mistmother', name: 'Mist Mother', kind: 'creature', suit: 'snail', cost: 4, power: 6, keyword: 'bloom', glyph: '🦋', rarity: 'rare' },
-  { id: 'slowcomet', name: 'The Slow Comet', kind: 'creature', suit: 'snail', cost: 6, power: 8, keyword: 'rooted', glyph: '☄️', rarity: 'epic' },
-  // --- Fungus ◆ ---
-  { id: 'buttoncap', name: 'Button Cap', kind: 'creature', suit: 'fungus', cost: 1, power: 2, keyword: 'spore', glyph: '🍄', rarity: 'common' },
-  { id: 'sporefrog', name: 'Spore Frog', kind: 'creature', suit: 'fungus', cost: 2, power: 3, keyword: 'venom', glyph: '🐸', rarity: 'common' },
-  { id: 'gloomcap', name: 'Gloom Cap', kind: 'creature', suit: 'fungus', cost: 3, power: 5, keyword: 'spore', glyph: '🌑', rarity: 'common' },
-  { id: 'twinwitch', name: 'Twin Witchcaps', kind: 'creature', suit: 'fungus', cost: 4, power: 5, keyword: 'swarm', glyph: '🧙', rarity: 'rare' },
-  { id: 'myceliumking', name: 'Mycelium King', kind: 'creature', suit: 'fungus', cost: 7, power: 10, keyword: 'spore', glyph: '♟️', rarity: 'epic' },
-  // --- Winter-hardy rares (att3: draft answers to the First Frost) ---
-  { id: 'snowdrop', name: 'Snowdrop', kind: 'creature', suit: 'fern', cost: 2, power: 3, keyword: 'rooted', glyph: '❄️', rarity: 'rare' },
-  { id: 'hollybeetle', name: 'Holly Beetle', kind: 'creature', suit: 'beetle', cost: 3, power: 5, keyword: 'guard', glyph: '🌿', rarity: 'rare' },
-  { id: 'frostcap', name: 'Frost Cap', kind: 'creature', suit: 'fungus', cost: 3, power: 4, keyword: 'venom', glyph: '🧊', rarity: 'rare' },
-  { id: 'hibernatingsnail', name: 'Hibernating Snail', kind: 'creature', suit: 'snail', cost: 4, power: 6, keyword: 'rooted', glyph: '💤', rarity: 'rare' },
-  // --- Tools (resolve at once when clicked) ---
-  { id: 'rainjar', name: 'Rain Jar', kind: 'tool', suit: 'fern', cost: 2, power: 0, keyword: 'none', glyph: '🫙', rarity: 'common', tool: 'heal', amount: 5, text: 'Heal your hero 5.' },
-  { id: 'sunlens', name: 'Sun Lens', kind: 'tool', suit: 'snail', cost: 2, power: 0, keyword: 'none', glyph: '🔍', rarity: 'common', tool: 'draw', amount: 2, text: 'Draw 2 cards.' },
-  { id: 'shears', name: 'Pruning Shears', kind: 'tool', suit: 'beetle', cost: 3, power: 0, keyword: 'none', glyph: '✂️', rarity: 'rare', tool: 'prune', amount: 0, text: 'Prune: discard a rival card in a bed.' },
-  { id: 'goldenwater', name: 'Golden Watering Can', kind: 'tool', suit: 'fungus', cost: 3, power: 0, keyword: 'none', glyph: '✨', rarity: 'epic', tool: 'grow', amount: 2, text: 'Every ally in a bed gains +2 power.' },
+  // Fern ▲ — growth, healing, patience.
+  creature('sproutling', 'Sproutling', 'fern', 1, 2, 'bloom', '🌱', 'common'),
+  creature('fernfox', 'Fern Fox', 'fern', 2, 3, 'swarm', '🦊', 'common'),
+  creature('canopyowl', 'Canopy Owl', 'fern', 3, 4, 'spore', '🦉', 'common'),
+  creature('elderfern', 'Elder Fern', 'fern', 4, 5, 'rooted', '🌿', 'rare'),
+  creature('glasshart', 'Glass Hart', 'fern', 6, 8, 'bloom', '🦌', 'epic'),
+  creature('snowdrop', 'Snowdrop', 'fern', 2, 3, 'rooted', '❄️', 'rare'),
+  // Beetle ● — armour and numbers.
+  creature('pebblebug', 'Pebble Bug', 'beetle', 1, 2, 'guard', '🪲', 'common'),
+  creature('brassbeetle', 'Brass Beetle', 'beetle', 2, 3, 'swarm', '🐞', 'common'),
+  creature('stonescarab', 'Stone Scarab', 'beetle', 3, 5, 'guard', '🪨', 'common'),
+  creature('beetlequeen', 'Beetle Queen', 'beetle', 5, 6, 'swarm', '👑', 'rare'),
+  creature('ironstag', 'Iron Stag Beetle', 'beetle', 6, 9, 'guard', '⚙️', 'epic'),
+  creature('hollybeetle', 'Holly Beetle', 'beetle', 3, 5, 'guard', '🌿', 'rare'),
+  // Snail ■ — slow, venomous, impossible to hurry.
+  creature('dewsnail', 'Dew Snail', 'snail', 1, 2, 'rooted', '🐌', 'common'),
+  creature('amberracer', 'Amber Racer', 'snail', 2, 4, 'venom', '🏁', 'common'),
+  creature('shellknight', 'Shell Knight', 'snail', 3, 4, 'guard', '🐚', 'common'),
+  creature('mistmother', 'Mist Mother', 'snail', 4, 6, 'bloom', '🦋', 'rare'),
+  creature('slowcomet', 'The Slow Comet', 'snail', 6, 8, 'rooted', '☄️', 'epic'),
+  creature('hibernatingsnail', 'Hibernating Snail', 'snail', 4, 6, 'rooted', '💤', 'rare'),
+  // Fungus ◆ — frost-proof by nature, generous with spores.
+  creature('buttoncap', 'Button Cap', 'fungus', 1, 2, 'spore', '🍄', 'common'),
+  creature('sporefrog', 'Spore Frog', 'fungus', 2, 3, 'venom', '🐸', 'common'),
+  creature('gloomcap', 'Gloom Cap', 'fungus', 3, 5, 'spore', '🌑', 'common'),
+  creature('twinwitch', 'Twin Witchcaps', 'fungus', 4, 5, 'swarm', '🧙', 'rare'),
+  creature('myceliumking', 'Mycelium King', 'fungus', 7, 10, 'spore', '♟️', 'epic'),
+  creature('frostcap', 'Frost Cap', 'fungus', 3, 4, 'venom', '🧊', 'rare'),
+  // Tools resolve the moment they are clicked; they never take a bed.
+  tool('rainjar', 'Rain Jar', 'fern', 2, '🫙', 'common', 'heal', 5, 'Heal your hero 5.'),
+  tool('sunlens', 'Sun Lens', 'snail', 2, '🔍', 'common', 'draw', 2, 'Draw 2 cards.'),
+  tool('shears', 'Pruning Shears', 'beetle', 3, '✂️', 'rare', 'prune', 0,
+    'Prune: discard a rival card in a bed.'),
+  tool('goldenwater', 'Golden Watering Can', 'fungus', 3, '✨', 'epic', 'grow', 2,
+    'Every ally in a bed gains +2 power.'),
 ];
 
-export const byId = Object.fromEntries(POOL.map((c) => [c.id, c]));
+export const byId = Object.fromEntries(POOL.map((card) => [card.id, card]));
 
-let uidCounter = 1;
+let nextUid = 1;
 
-// A fresh card instance: two copies of one design stay distinct objects,
-// and Rooted growth / Golden Watering Can bonuses ride on the instance.
+// A fresh instance of a design. Copies stay distinct objects, and
+// Rooted growth / watering-can bonuses ride on the instance.
 export function makeCard(id) {
-  const def = byId[id];
-  if (!def) throw new Error(`unknown card id: ${id}`);
-  return { ...def, uid: uidCounter++, growth: 0 };
+  const design = byId[id];
+  if (!design) throw new Error(`unknown card id: ${id}`);
+  return { ...design, uid: nextUid++, growth: 0 };
 }
 
 export function shuffle(deck, rng) {
@@ -86,8 +112,8 @@ export function buildDeckFromIds(ids, rng) {
   return shuffle(ids.map((id) => makeCard(id)), rng);
 }
 
-// The 19-card deck every run starts with: a spread of common creatures
-// across all four suits, plus one Rain Jar and one Sun Lens.
+// The 19 cards every run starts with: commons across all four
+// suits, one Rain Jar, one Sun Lens. No rares — those are earned.
 export const STARTER_DECK = [
   'sproutling', 'sproutling', 'fernfox', 'fernfox', 'canopyowl',
   'pebblebug', 'pebblebug', 'brassbeetle', 'stonescarab',
@@ -96,9 +122,9 @@ export const STARTER_DECK = [
   'rainjar', 'sunlens',
 ];
 
-// Draft 1 of 3 after a won match. Later matches offer stronger cards:
-// the epic share grows with the match index, and the three choices are
-// always three different designs so the pick is a real decision.
+// Draft 1 of 3 after a won match. The epic share grows with the
+// match index, and the three offers are always distinct designs,
+// so the pick is a real decision rather than a coin flip.
 export function draftChoices(rng, matchIndex) {
   const epicChance = 0.2 + matchIndex * 0.12;
   const picked = [];
@@ -106,18 +132,26 @@ export function draftChoices(rng, matchIndex) {
   while (picked.length < 3 && guard++ < 200) {
     const roll = rng();
     const rarity = roll < epicChance ? 'epic' : roll < 0.78 ? 'rare' : 'common';
-    const options = POOL.filter((c) => c.rarity === rarity && !picked.includes(c.id));
-    if (!options.length) continue;
+    const options = POOL.filter(
+      (card) => card.rarity === rarity && !picked.includes(card.id));
+    if (options.length === 0) continue;
     picked.push(options[Math.floor(rng() * options.length)].id);
   }
   return picked.map((id) => makeCard(id));
 }
 
 export function cardText(card) {
-  if (card.kind === 'tool') return card.text;
-  return KEYWORDS[card.keyword].text;
+  return card.kind === 'tool' ? card.text : KEYWORDS[card.keyword].text;
+}
+
+// Winter-hardy designs, for draft weighting and balance checks:
+// Rooted creatures plus every Fungus ignore the First Frost.
+export function isWinterHardy(card) {
+  return card.keyword === 'rooted' || card.suit === 'fungus';
 }
 
 export function rarityLabel(card) {
-  return card.rarity === 'epic' ? '★ EPIC' : card.rarity === 'rare' ? '◆ RARE' : 'COMMON';
+  if (card.rarity === 'epic') return '★ EPIC';
+  if (card.rarity === 'rare') return '◆ RARE';
+  return 'COMMON';
 }

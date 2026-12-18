@@ -1,8 +1,9 @@
-// shots.js — ?seed=N parsing and ?shot=table|title|win|loss staging.
-// Staging drives the game's own state objects (real hands, beds, lives,
-// banner, log) so screenshots show exactly what a player would see.
-// The cover shot is the table: a mid-match position against keeper 3
-// with every bed planted, both hands face-up and a Canopy combo live.
+// shots.js — deterministic screenshot staging behind ?shot=….
+// Nothing here fakes a picture: each stager builds a real position
+// out of the game's own state (hands, beds, life, Sap, banner, log)
+// and lets the normal renderer draw it, so a screenshot can never
+// promise a screen the game itself cannot reach. ?seed=N replays a
+// run; the cover shot is the frost-round table against keeper 3.
 
 import { makeCard } from './cards.js';
 import { startMatch, setBanner, logLine, winMatch } from './state.js';
@@ -16,47 +17,43 @@ export function parseQuery(search) {
   };
 }
 
-function setHand(keeper, ids) {
-  keeper.hand = ids.map((id) => makeCard(id));
-}
-function setBeds(keeper, ids) {
-  keeper.beds = ids.map((id) => (id ? makeCard(id) : null));
-}
+const handOf = (ids) => ids.map((id) => makeCard(id));
+const bedsOf = (ids) => ids.map((id) => (id ? makeCard(id) : null));
 
-// Mid-match vs Sister Slow, round 4 = FIRST FROST: your Canopy is live
-// but the frost shaves −1 off Fern Fox and Stone Scarab while Spore
-// Frog (Fungus) stands frost-proof; she threatens the Mist Bed, her
-// intent line is live, and your hand leads with two frost-proof
-// answers (Snowdrop, Elder Fern — both Rooted) plus Frost Cap.
+// Cover: round 4 against Sister Slow, the First Frost round. Your
+// Canopy is live, frost shaves Fern Fox and Stone Scarab, Spore
+// Frog stands frost-proof in the Mist Bed, her Mist Bed is empty
+// with Mist Mother telegraphed from her face-up hand, and your own
+// hand leads with Rooted answers (Snowdrop selected, Elder Fern).
 function stageTable(state) {
   state.matchIndex = 2;
   state.deckList.push('elderfern', 'shears');
   state.playerLife = 17;
   startMatch(state);
-  state.round = 4;
-  state.player.life = 17;
-  state.rival.life = 13;
-  state.player.sap = 4;
-  state.player.maxSap = 6;
-  state.rival.sap = 6;
-  state.rival.maxSap = 6;
-  setBeds(state.player, ['fernfox', 'sporefrog', 'stonescarab']);
-  // Her Mist Bed stands empty and Mist Mother is in her face-up hand,
-  // so the telegraphed intent shows a real counter-decision.
-  setBeds(state.rival, ['canopyowl', null, 'brassbeetle']);
-  setHand(state.player, ['snowdrop', 'elderfern', 'amberracer', 'rainjar', 'frostcap']);
-  setHand(state.rival, ['mistmother', 'amberracer', 'gloomcap', 'sunlens', 'shellknight']);
+  Object.assign(state, { round: 4, log: [] });
+  Object.assign(state.player, { life: 17, sap: 4, maxSap: 6 });
+  Object.assign(state.rival, { life: 13, sap: 6, maxSap: 6 });
+  state.player.beds = bedsOf(['fernfox', 'sporefrog', 'stonescarab']);
+  state.rival.beds = bedsOf(['canopyowl', null, 'brassbeetle']);
+  state.player.hand = handOf(
+    ['snowdrop', 'elderfern', 'amberracer', 'rainjar', 'frostcap']);
+  state.rival.hand = handOf(
+    ['mistmother', 'amberracer', 'gloomcap', 'sunlens', 'shellknight']);
   state.player.deck = state.player.deck.slice(0, 9);
   state.rival.deck = state.rival.deck.slice(0, 8);
   state.selectedUid = state.player.hand[0].uid;
-  state.log = [];
+  // Log is newest-first; the rail prints the top two lines.
   logLine(state, 'Spore Frog is Fungus ◆ — frost-proof in the Mist Bed.');
   logLine(state, 'Canopy +1 live, but frost shaves Fern Fox and Stone Scarab.');
   logLine(state, '❄️ First Frost! Beds −1 unless Rooted or Fungus.');
-  setBanner(state, '❄️ Round 4 — FIRST FROST: beds −1 unless Rooted/Fungus. She plants Mist Mother next: counter it!', 'frost');
+  setBanner(state,
+    '❄️ Round 4 — FIRST FROST: beds −1 unless Rooted/Fungus. '
+    + 'She plants Mist Mother next: counter it!',
+    'frost');
 }
 
-// Victory + draft: the win screen that also proves the drafting loop.
+// Win screen = victory banner plus the draft it earns, with two
+// winter-hardy rares on offer so the att3 draft answers show.
 function stageWin(state) {
   state.matchIndex = 1;
   state.deckList.push('elderfern');
@@ -64,20 +61,20 @@ function stageWin(state) {
   startMatch(state);
   state.rival.life = 0;
   state.player.life = 15;
-  state.stats.roundsPlayed = 11;
-  state.stats.damageDealt = 34;
-  state.stats.matchesWon = 1; // keeper 1 already beaten; this win makes 2
-  winMatch(state);
-  state.draft = ['beetlequeen', 'snowdrop', 'hibernatingsnail'].map((id) => makeCard(id));
+  Object.assign(state.stats, {
+    roundsPlayed: 11, damageDealt: 34, matchesWon: 1,
+  });
+  winMatch(state); // keeper 1 already beaten; this win makes two
+  state.draft = handOf(['beetlequeen', 'snowdrop', 'hibernatingsnail']);
 }
 
+// Loss screen with a believable run summary behind it.
 function stageLoss(state) {
   state.matchIndex = 2;
   state.deckList.push('elderfern', 'shears');
-  state.stats.matchesWon = 2;
-  state.stats.cardsDrafted = 2;
-  state.stats.roundsPlayed = 17;
-  state.stats.damageDealt = 51;
+  Object.assign(state.stats, {
+    matchesWon: 2, cardsDrafted: 2, roundsPlayed: 17, damageDealt: 51,
+  });
   startMatch(state);
   state.player.life = 0;
   state.rival.life = 6;
@@ -85,11 +82,14 @@ function stageLoss(state) {
   state.phase = 'over';
 }
 
+// Title needs no stager: a fresh run already sits on that screen.
+const STAGERS = { table: stageTable, win: stageWin, loss: stageLoss };
+
 export function stageShot(state, shot) {
   state.shot = shot;
-  if (shot === 'table') stageTable(state);
-  else if (shot === 'win') stageWin(state);
-  else if (shot === 'loss') stageLoss(state);
+  const stager = STAGERS[shot];
+  if (stager) stager(state);
   else state.screen = 'title';
+  // Freeze confetti and slide-ins so stills stay crisp and honest.
   document.body.classList.add('shot-mode');
 }
