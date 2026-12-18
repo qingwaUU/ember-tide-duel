@@ -44,6 +44,8 @@ export function mulberry32(seed) {
   };
 }
 
+// Sap income grows by one each round — 3, 4, 5, 6 — then caps at
+// 7, so late rounds are about placement, not about affording cards.
 export function sapForRound(round) {
   return Math.min(2 + round, 7);
 }
@@ -164,14 +166,16 @@ export function beginRound(state, first = false) {
   if (!first) logLine(state, forecastText(state.round, state.matchIndex));
 }
 
-// Canopy / Colony: the two ways three beds combine. Returns
-// {name, bonus} or null. All three beds must be filled.
+// The two ways a full row of three beds combines. Colony rewards
+// commitment — three of one suit, +2 everywhere. Canopy rewards
+// variety — three different suits, +1 everywhere. Anything else,
+// including a row with an empty bed, earns no combo at all.
 export function comboOf(beds) {
-  const cards = beds.filter(Boolean);
-  if (cards.length < 3) return null;
-  const suits = cards.map((c) => c.suit);
-  if (suits.every((s) => s === suits[0])) return { name: 'Colony', bonus: 2 };
-  if (new Set(suits).size === 3) return { name: 'Canopy', bonus: 1 };
+  const planted = beds.filter(Boolean);
+  if (planted.length < 3) return null;
+  const distinctSuits = new Set(planted.map((card) => card.suit));
+  if (distinctSuits.size === 1) return { name: 'Colony', bonus: 2 };
+  if (distinctSuits.size === 3) return { name: 'Canopy', bonus: 1 };
   return null;
 }
 
